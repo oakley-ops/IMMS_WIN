@@ -8,7 +8,10 @@ param(
     [int]$MaxBackupsToKeep = 7,
     [bool]$AutoDetectUSB = $true,
     [string]$PreferredUSBLabel = "",
-    [string]$USBBackupFolder = "DatabaseBackups"
+    [string]$USBBackupFolder = "DatabaseBackups",
+    [string]$UploadsDir = "C:\imms\prod\backend\uploads",
+    [string]$USBUploadsFolder = "uploads",
+    [bool]$MirrorUploads = $true
 )
 
 function Write-Log {
@@ -201,6 +204,68 @@ function Copy-BackupsToUSB {
     }
 }
 
+function Copy-UploadsToUSB {
+    param([object]$USBDrive)
+
+    if (-not $MirrorUploads) {
+        Write-Log "Uploads mirror disabled, skipping"
+        return $true
+    }
+
+    # Default is the prod uploads folder (matching the prod database this script backs up);
+    # fall back to the uploads folder next to this script's backend if prod isn't present
+    $sourceDir = $UploadsDir
+    if (!(Test-Path -Path $sourceDir)) {
+        $fallback = Join-Path (Split-Path $PSScriptRoot -Parent) "uploads"
+        if (Test-Path -Path $fallback) {
+            Write-Log "Uploads dir '$UploadsDir' not found, using $fallback instead" "WARN"
+            $sourceDir = $fallback
+        } else {
+            Write-Log "No uploads directory found ('$UploadsDir'), skipping uploads mirror" "WARN"
+            return $true
+        }
+    }
+
+    try {
+        $sourceFiles = Get-ChildItem -Path $sourceDir -Recurse -File -ErrorAction Stop
+
+        # /MIR deletes whatever is on the USB but not in the source, so never mirror an
+        # empty source - that would wipe a good USB copy if the uploads folder went missing
+        if ($sourceFiles.Count -eq 0) {
+            Write-Log "Uploads directory $sourceDir is empty, skipping mirror to protect existing USB copy" "WARN"
+            return $true
+        }
+
+        $sourceSize = ($sourceFiles | Measure-Object -Property Length -Sum).Sum
+
+        if (-not (Test-USBSpace -USBDrive $USBDrive -RequiredSpaceBytes $sourceSize)) {
+            return $false
+        }
+
+        $usbUploadsPath = "$($USBDrive.DriveLetter)\$USBUploadsFolder"
+        Write-Log "Mirroring uploads: $sourceDir -> $usbUploadsPath ($($sourceFiles.Count) files, $([math]::Round($sourceSize/1MB, 2)) MB)"
+
+        # Uploads are immutable files, so mirror them rather than keeping dated copies.
+        # /R:2 /W:2 keeps a flaky USB from stalling the nightly job.
+        & robocopy $sourceDir $usbUploadsPath /MIR /R:2 /W:2 /NFL /NDL /NJH /NJS | Out-Null
+        $robocopyExit = $LASTEXITCODE
+
+        # robocopy: 0-7 are success/informational, 8 and above are real failures
+        if ($robocopyExit -lt 8) {
+            $usbFiles = Get-ChildItem -Path $usbUploadsPath -Recurse -File -ErrorAction SilentlyContinue
+            Write-Log "Uploads mirror completed: $($usbFiles.Count) files on USB (robocopy code $robocopyExit)"
+            return $true
+        } else {
+            Write-Log "ERROR: Uploads mirror failed (robocopy exit code $robocopyExit)" "ERROR"
+            return $false
+        }
+
+    } catch {
+        Write-Log "ERROR: Failed to mirror uploads to USB: $($_.Exception.Message)" "ERROR"
+        return $false
+    }
+}
+
 function Cleanup-OldUSBBackups {
     param([object]$USBDrive)
     
@@ -241,7 +306,15 @@ function Create-USBBackupReport {
             Sort-Object CreationTime -Descending
         
         $reportPath = Join-Path $usbBackupPath "USB_BACKUP_REPORT.txt"
-        
+
+        $usbUploadsPath = "$($USBDrive.DriveLetter)\$USBUploadsFolder"
+        $uploadFiles = Get-ChildItem -Path $usbUploadsPath -Recurse -File -ErrorAction SilentlyContinue
+        $uploadsSummary = if ($uploadFiles) {
+            "$($uploadFiles.Count) files, $([math]::Round((($uploadFiles | Measure-Object -Property Length -Sum).Sum)/1MB, 2)) MB (mirrored from $UploadsDir)"
+        } else {
+            "none"
+        }
+
         $report = @"
 USB BACKUP REPORT
 Generated: $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")
@@ -261,6 +334,10 @@ Files Count: $($usbBackups.Count)
 
 BACKUP FILES ON USB:
 $($usbBackups | ForEach-Object { "  $($_.Name) - $($_.CreationTime) - $([math]::Round($_.Length/1MB, 2)) MB" } | Out-String)
+UPLOADS ON USB ($USBUploadsFolder):
+  $uploadsSummary
+  (part images and PO/machine documents - these are NOT inside the database dump)
+
 
 BACKUP RETENTION:
 Maximum backups kept: $MaxBackupsToKeep
@@ -313,15 +390,26 @@ try {
     $copySuccess = Copy-BackupsToUSB -USBDrive $selectedUSB
     
     if ($copySuccess) {
+        # Mirror uploaded part images and documents (not covered by pg_dump)
+        $uploadsSuccess = Copy-UploadsToUSB -USBDrive $selectedUSB
+
         # Cleanup old backups
         Cleanup-OldUSBBackups -USBDrive $selectedUSB
-        
+
         # Create report
         Create-USBBackupReport -USBDrive $selectedUSB -Success $true
-        
+
         Write-Log "=== USB BACKUP SYNC COMPLETED SUCCESSFULLY ==="
         Write-Log "USB Drive: $($selectedUSB.DriveLetter) [$($selectedUSB.Label)]"
         Write-Log "Backup Location: $($selectedUSB.DriveLetter)\$USBBackupFolder"
+
+        if (-not $uploadsSuccess) {
+            # The database backup is on the USB, so this is a partial success, not a failure
+            Write-Log "WARNING: database backups synced but uploads mirror did not complete" "WARN"
+            exit 2
+        }
+
+        Write-Log "Uploads Location: $($selectedUSB.DriveLetter)\$USBUploadsFolder"
         exit 0
     } else {
         Create-USBBackupReport -USBDrive $selectedUSB -Success $false

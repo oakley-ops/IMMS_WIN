@@ -104,7 +104,9 @@ try {
             if (Test-Path $usbSyncScript) {
                 & PowerShell.exe -ExecutionPolicy Bypass -File $usbSyncScript
                 if ($LASTEXITCODE -eq 0) {
-                    Write-Log "USB backup sync completed successfully"
+                    Write-Log "USB backup sync completed successfully (database + uploads)"
+                } elseif ($LASTEXITCODE -eq 2) {
+                    Write-Log "WARNING: USB database backups synced, but the uploads mirror did not complete"
                 } else {
                     Write-Log "WARNING: USB backup sync failed or no USB drive detected"
                 }
