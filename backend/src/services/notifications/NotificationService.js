@@ -1,5 +1,8 @@
-const { CHANNEL_MATRIX, RECIPIENT_ROLES } = require('./config');
+const { CHANNEL_MATRIX, RECIPIENT_ROLES, EVENTS } = require('./config');
 const { renderEmail, renderSms } = require('./templates');
+const { resolvePartImage } = require('./partImage');
+
+const STOCK_ALERTS = new Set([EVENTS.INVENTORY_LOW, EVENTS.INVENTORY_OUT]);
 
 function refIdFor(payload) {
   if (payload == null) return null;
@@ -9,10 +12,27 @@ function refIdFor(payload) {
   return null;
 }
 
+// Deliverable-looking address: local@domain.tld. Rejects placeholders such as
+// "viewer@fiserv" (no TLD), which the mail server bounces back to the sender.
+const DELIVERABLE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function emailAddress(raw) {
+  const email = typeof raw === 'string' ? raw.trim() : '';
+  return DELIVERABLE_EMAIL.test(email) ? email : null;
+}
+
 class NotificationService {
-  constructor({ pool, channels }) {
+  constructor({ pool, channels, resolveImage = resolvePartImage }) {
     this.pool = pool;
     this.channels = channels; // { email: EmailChannel, sms: SmsChannel|null }
+    this.resolveImage = resolveImage;
+  }
+
+  // Low/out-of-stock emails show the part's photo when it has one.
+  emailPayload(eventType, payload) {
+    if (!STOCK_ALERTS.has(eventType) || !payload || !payload.image_url) return payload;
+    const image = this.resolveImage(payload.image_url);
+    return image ? { ...payload, image } : payload;
   }
 
   async resolveRecipients() {
@@ -46,16 +66,17 @@ class NotificationService {
 
     const recipients = await this.resolveRecipients();
     const refId = refIdFor(payload);
+    const emailPayload = channelNames.includes('email') ? this.emailPayload(eventType, payload) : payload;
 
     for (const channelName of channelNames) {
       const channel = this.channels[channelName];
       if (!channel) continue; // e.g. SMS not configured
       for (const r of recipients) {
-        const to = channelName === 'sms' ? r.phone : r.email;
+        const to = channelName === 'sms' ? r.phone : emailAddress(r.email);
         if (!to) continue;
         const content = channelName === 'sms'
           ? { to, body: renderSms(eventType, payload) }
-          : { to, ...renderEmail(eventType, payload) };
+          : { to, ...renderEmail(eventType, emailPayload) };
         try {
           await channel.send(content);
           await this.log(eventType, channelName, to, refId, 'sent', null);
