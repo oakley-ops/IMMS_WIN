@@ -511,7 +511,8 @@ class EmailService {
     }
   }
 
-  async sendEmail(subject, html, recipient = null) {
+  // attachments (optional): nodemailer attachments, e.g. an inline part photo ({ filename, path, cid }).
+  async sendEmail(subject, html, recipient = null, attachments = undefined) {
     // Use provided recipient or fall back to notification recipients
     const emailRecipients = recipient || this.notificationRecipients;
 
@@ -537,6 +538,7 @@ class EmailService {
             to,
             subject,
             html,
+            ...(attachments && attachments.length ? { attachments } : {}),
           });
 
           console.log('Email sent:', info.messageId);

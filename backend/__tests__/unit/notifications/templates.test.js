@@ -7,6 +7,39 @@ test('inventory.out email has subject + html with part name', () => {
   expect(html).toContain('Pressure Spring');
 });
 
+test('inventory.low email body says the part is low, with on-hand, minimum and part number', () => {
+  const { subject, html } = renderEmail(EVENTS.INVENTORY_LOW, {
+    name: 'Embedding Belt', quantity: 1, minimum_quantity: 3, manufacturer_part_number: 'EB-200',
+  });
+  expect(subject).toBe('Low Stock Alert: Embedding Belt');
+  expect(html).toContain('<strong>Embedding Belt</strong> is low on stock');
+  expect(html).toMatch(/On hand:<\/strong> 1/);
+  expect(html).toMatch(/Minimum:<\/strong> 3/);
+  expect(html).toContain('EB-200');
+  expect(html).toMatch(/reorder/i);
+});
+
+test('low/out alert shows the part photo inline when one is attached', () => {
+  const image = { filename: 'part-7.png', path: '/x/part-7.png', cid: 'part-image' };
+  for (const ev of [EVENTS.INVENTORY_LOW, EVENTS.INVENTORY_OUT]) {
+    const { html, attachments } = renderEmail(ev, { name: 'Belt', quantity: 0, minimum_quantity: 3, image });
+    expect(html).toContain('<img src="cid:part-image"');
+    expect(attachments).toEqual([image]);
+  }
+});
+
+test('low alert without a photo has no img and no attachments', () => {
+  const { html, attachments } = renderEmail(EVENTS.INVENTORY_LOW, { name: 'Belt', quantity: 1, minimum_quantity: 3 });
+  expect(html).not.toContain('<img');
+  expect(attachments).toBeUndefined();
+});
+
+test('alert emails escape HTML in part names', () => {
+  const { html } = renderEmail(EVENTS.INVENTORY_LOW, { name: 'Belt <5mm> & Co', quantity: 1, minimum_quantity: 3 });
+  expect(html).toContain('Belt &lt;5mm&gt; &amp; Co');
+  expect(html).not.toContain('<5mm>');
+});
+
 test('inventory.out sms is short and names the part', () => {
   const text = renderSms(EVENTS.INVENTORY_OUT, { name: 'Pressure Spring' });
   expect(text).toContain('Pressure Spring');
