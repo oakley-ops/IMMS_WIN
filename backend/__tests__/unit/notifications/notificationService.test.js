@@ -1,16 +1,18 @@
 const NotificationService = require('../../../src/services/notifications/NotificationService');
 const { EVENTS } = require('../../../src/services/notifications/config');
 
-function makeService(channels) {
+const DEFAULT_RECIPIENTS = [
+  { email: 'admin@x.com', phone: '+15555550001' },
+  { email: 'buyer@x.com', phone: null },
+];
+
+function makeService(channels, recipients = DEFAULT_RECIPIENTS) {
   const queries = [];
   const pool = {
     query: jest.fn(async (text, params) => {
       queries.push({ text, params });
       if (/auth\.users/i.test(text)) {
-        return { rows: [
-          { email: 'admin@x.com', phone: '+15555550001' },
-          { email: 'buyer@x.com', phone: null },
-        ] };
+        return { rows: recipients };
       }
       return { rows: [] }; // notification_log inserts
     }),
@@ -37,6 +39,22 @@ test('inventory.low → email only (no sms channel use)', async () => {
   await service.notify(EVENTS.INVENTORY_LOW, { part_id: 7, name: 'Spring', quantity: 1, minimum_quantity: 3 });
   expect(email.send).toHaveBeenCalledTimes(2);
   expect(sms.send).not.toHaveBeenCalled();
+});
+
+test('email skips undeliverable addresses (no dotted domain) but sms still goes out', async () => {
+  const email = { name: 'email', send: jest.fn().mockResolvedValue({ ok: true }) };
+  const sms = { name: 'sms', send: jest.fn().mockResolvedValue({ ok: true }) };
+  const { service } = makeService({ email, sms }, [
+    { email: 'viewer@fiserv', phone: '+15555550001' }, // bounces: domain has no TLD
+    { email: 'not-an-email', phone: null },
+    { email: '  buyer@x.com ', phone: null },
+  ]);
+
+  await service.notify(EVENTS.INVENTORY_OUT, { part_id: 7, name: 'Spring', quantity: 0, minimum_quantity: 3 });
+
+  expect(email.send).toHaveBeenCalledTimes(1);
+  expect(email.send.mock.calls[0][0].to).toBe('buyer@x.com');
+  expect(sms.send).toHaveBeenCalledTimes(1);
 });
 
 test('a channel failure is logged and does not throw', async () => {

@@ -9,6 +9,15 @@ function refIdFor(payload) {
   return null;
 }
 
+// Deliverable-looking address: local@domain.tld. Rejects placeholders such as
+// "viewer@fiserv" (no TLD), which the mail server bounces back to the sender.
+const DELIVERABLE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function emailAddress(raw) {
+  const email = typeof raw === 'string' ? raw.trim() : '';
+  return DELIVERABLE_EMAIL.test(email) ? email : null;
+}
+
 class NotificationService {
   constructor({ pool, channels }) {
     this.pool = pool;
@@ -51,7 +60,7 @@ class NotificationService {
       const channel = this.channels[channelName];
       if (!channel) continue; // e.g. SMS not configured
       for (const r of recipients) {
-        const to = channelName === 'sms' ? r.phone : r.email;
+        const to = channelName === 'sms' ? r.phone : emailAddress(r.email);
         if (!to) continue;
         const content = channelName === 'sms'
           ? { to, body: renderSms(eventType, payload) }
