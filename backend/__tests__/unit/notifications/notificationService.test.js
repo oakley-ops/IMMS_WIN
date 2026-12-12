@@ -74,6 +74,26 @@ test('a low-stock email arrives with the alert body, not just a subject', async 
   expect(html).toContain('is low on stock');
 });
 
+test('a stock alert for a part with a photo sends the photo as an inline attachment', async () => {
+  const EmailChannel = require('../../../src/services/notifications/channels/EmailChannel');
+  const emailService = { sendEmail: jest.fn().mockResolvedValue({}) };
+  const image = { filename: 'part-7.png', path: '/abs/part-7.png', cid: 'part-image' };
+  const resolveImage = jest.fn().mockReturnValue(image);
+  const pool = { query: jest.fn(async (text) => (/auth\.users/i.test(text)
+    ? { rows: [{ email: 'buyer@x.com', phone: null }] } : { rows: [] })) };
+  const service = new NotificationService({ pool, channels: { email: new EmailChannel(emailService) }, resolveImage });
+
+  await service.notify(EVENTS.INVENTORY_OUT, {
+    part_id: 7, name: 'Belt', quantity: 0, minimum_quantity: 3, image_url: '/uploads/part_images/part-7.png',
+  });
+
+  expect(resolveImage).toHaveBeenCalledWith('/uploads/part_images/part-7.png');
+  const [, html, to, attachments] = emailService.sendEmail.mock.calls[0];
+  expect(to).toBe('buyer@x.com');
+  expect(html).toContain('cid:part-image');
+  expect(attachments).toEqual([image]);
+});
+
 test('a channel failure is logged and does not throw', async () => {
   const email = { name: 'email', send: jest.fn().mockRejectedValue(new Error('smtp down')) };
   const { service, queries } = makeService({ email, sms: null });

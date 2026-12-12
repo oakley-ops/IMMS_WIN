@@ -6,23 +6,28 @@ const li = (label, val) => `<li><strong>${label}:</strong> ${val == null || val 
 const partRows = (parts) => parts.map(p =>
   `<tr><td>${esc(p.name)}</td><td>${esc(p.quantity)}</td><td>${esc(p.minimum_quantity)}</td></tr>`).join('');
 
-const stockAlert = (heading, sentence, p) =>
-  `<h2>${heading}</h2>
+// p.image (optional): inline attachment from partImage.resolvePartImage.
+const stockAlert = (subject, heading, sentence, p) => {
+  const photo = p.image
+    ? `<p><img src="cid:${p.image.cid}" alt="${esc(p.name)}" style="max-width:320px;max-height:320px;border:1px solid #ddd;border-radius:4px"></p>`
+    : '';
+  const email = {
+    subject,
+    html: `<h2>${heading}</h2>
    <p><strong>${esc(p.name)}</strong> ${sentence}</p>
+   ${photo}
    <ul>${li('Part', p.name)}${li('Part number', p.manufacturer_part_number)}${li('On hand', p.quantity)}${li('Minimum', p.minimum_quantity)}</ul>
-   <p>Please reorder.</p>`;
+   <p>Please reorder.</p>`,
+  };
+  if (p.image) email.attachments = [p.image];
+  return email;
+};
 
 const EMAIL = {
-  [EVENTS.INVENTORY_LOW]: (p) => ({
-    subject: `Low Stock Alert: ${p.name}`,
-    html: stockAlert('Low Stock Alert',
-      `is low on stock: ${esc(p.quantity)} on hand, minimum is ${esc(p.minimum_quantity)}.`, p),
-  }),
-  [EVENTS.INVENTORY_OUT]: (p) => ({
-    subject: `Out of Stock Alert: ${p.name}`,
-    html: stockAlert('Out of Stock Alert',
-      `is out of stock (0 on hand, minimum is ${esc(p.minimum_quantity)}).`, p),
-  }),
+  [EVENTS.INVENTORY_LOW]: (p) => stockAlert(`Low Stock Alert: ${p.name}`, 'Low Stock Alert',
+    `is low on stock: ${esc(p.quantity)} on hand, minimum is ${esc(p.minimum_quantity)}.`, p),
+  [EVENTS.INVENTORY_OUT]: (p) => stockAlert(`Out of Stock Alert: ${p.name}`, 'Out of Stock Alert',
+    `is out of stock (0 on hand, minimum is ${esc(p.minimum_quantity)}).`, p),
   [EVENTS.INVENTORY_DIGEST]: (d) => ({
     subject: `Daily Inventory Alert Digest (${d.outParts.length} out, ${d.lowParts.length} low)`,
     html: `<h2>Inventory Status Digest</h2>

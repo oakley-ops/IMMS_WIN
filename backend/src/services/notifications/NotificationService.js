@@ -1,5 +1,8 @@
-const { CHANNEL_MATRIX, RECIPIENT_ROLES } = require('./config');
+const { CHANNEL_MATRIX, RECIPIENT_ROLES, EVENTS } = require('./config');
 const { renderEmail, renderSms } = require('./templates');
+const { resolvePartImage } = require('./partImage');
+
+const STOCK_ALERTS = new Set([EVENTS.INVENTORY_LOW, EVENTS.INVENTORY_OUT]);
 
 function refIdFor(payload) {
   if (payload == null) return null;
@@ -19,9 +22,17 @@ function emailAddress(raw) {
 }
 
 class NotificationService {
-  constructor({ pool, channels }) {
+  constructor({ pool, channels, resolveImage = resolvePartImage }) {
     this.pool = pool;
     this.channels = channels; // { email: EmailChannel, sms: SmsChannel|null }
+    this.resolveImage = resolveImage;
+  }
+
+  // Low/out-of-stock emails show the part's photo when it has one.
+  emailPayload(eventType, payload) {
+    if (!STOCK_ALERTS.has(eventType) || !payload || !payload.image_url) return payload;
+    const image = this.resolveImage(payload.image_url);
+    return image ? { ...payload, image } : payload;
   }
 
   async resolveRecipients() {
@@ -55,6 +66,7 @@ class NotificationService {
 
     const recipients = await this.resolveRecipients();
     const refId = refIdFor(payload);
+    const emailPayload = channelNames.includes('email') ? this.emailPayload(eventType, payload) : payload;
 
     for (const channelName of channelNames) {
       const channel = this.channels[channelName];
@@ -64,7 +76,7 @@ class NotificationService {
         if (!to) continue;
         const content = channelName === 'sms'
           ? { to, body: renderSms(eventType, payload) }
-          : { to, ...renderEmail(eventType, payload) };
+          : { to, ...renderEmail(eventType, emailPayload) };
         try {
           await channel.send(content);
           await this.log(eventType, channelName, to, refId, 'sent', null);

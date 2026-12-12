@@ -19,6 +19,21 @@ test('inventory.low email body says the part is low, with on-hand, minimum and p
   expect(html).toMatch(/reorder/i);
 });
 
+test('low/out alert shows the part photo inline when one is attached', () => {
+  const image = { filename: 'part-7.png', path: '/x/part-7.png', cid: 'part-image' };
+  for (const ev of [EVENTS.INVENTORY_LOW, EVENTS.INVENTORY_OUT]) {
+    const { html, attachments } = renderEmail(ev, { name: 'Belt', quantity: 0, minimum_quantity: 3, image });
+    expect(html).toContain('<img src="cid:part-image"');
+    expect(attachments).toEqual([image]);
+  }
+});
+
+test('low alert without a photo has no img and no attachments', () => {
+  const { html, attachments } = renderEmail(EVENTS.INVENTORY_LOW, { name: 'Belt', quantity: 1, minimum_quantity: 3 });
+  expect(html).not.toContain('<img');
+  expect(attachments).toBeUndefined();
+});
+
 test('alert emails escape HTML in part names', () => {
   const { html } = renderEmail(EVENTS.INVENTORY_LOW, { name: 'Belt <5mm> & Co', quantity: 1, minimum_quantity: 3 });
   expect(html).toContain('Belt &lt;5mm&gt; &amp; Co');
