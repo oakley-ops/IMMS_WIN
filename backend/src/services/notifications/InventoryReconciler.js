@@ -22,7 +22,8 @@ class InventoryReconciler {
   // seedOnly: persist current statuses without sending any notification
   async reconcile({ seedOnly = false } = {}) {
     const parts = (await this.pool.query(
-      `SELECT part_id, name, quantity, minimum_quantity FROM parts WHERE status = 'active'`
+      `SELECT part_id, name, manufacturer_part_number, quantity, minimum_quantity
+         FROM parts WHERE status = 'active'`
     )).rows;
     const prevMap = await this._loadPrevMap();
     const { events, newStates } = computeAlerts(parts, prevMap);

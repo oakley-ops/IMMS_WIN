@@ -57,6 +57,23 @@ test('email skips undeliverable addresses (no dotted domain) but sms still goes 
   expect(sms.send).toHaveBeenCalledTimes(1);
 });
 
+test('a low-stock email arrives with the alert body, not just a subject', async () => {
+  const EmailChannel = require('../../../src/services/notifications/channels/EmailChannel');
+  const emailService = { sendEmail: jest.fn().mockResolvedValue({}) };
+  const { service } = makeService({ email: new EmailChannel(emailService), sms: null }, [
+    { email: 'buyer@x.com', phone: null },
+  ]);
+
+  await service.notify(EVENTS.INVENTORY_LOW, { part_id: 7, name: 'Embedding Belt', quantity: 1, minimum_quantity: 3 });
+
+  expect(emailService.sendEmail).toHaveBeenCalledTimes(1);
+  const [subject, html, to] = emailService.sendEmail.mock.calls[0];
+  expect(subject).toBe('Low Stock Alert: Embedding Belt');
+  expect(to).toBe('buyer@x.com');
+  expect(html).toEqual(expect.stringContaining('Embedding Belt'));
+  expect(html).toContain('is low on stock');
+});
+
 test('a channel failure is logged and does not throw', async () => {
   const email = { name: 'email', send: jest.fn().mockRejectedValue(new Error('smtp down')) };
   const { service, queries } = makeService({ email, sms: null });

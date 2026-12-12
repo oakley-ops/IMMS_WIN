@@ -1,17 +1,27 @@
 const { EVENTS } = require('./config');
 
-const li = (label, val) => `<li><strong>${label}:</strong> ${val == null ? 'N/A' : val}</li>`;
+const esc = (val) => String(val)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const li = (label, val) => `<li><strong>${label}:</strong> ${val == null || val === '' ? 'N/A' : esc(val)}</li>`;
 const partRows = (parts) => parts.map(p =>
-  `<tr><td>${p.name}</td><td>${p.quantity}</td><td>${p.minimum_quantity}</td></tr>`).join('');
+  `<tr><td>${esc(p.name)}</td><td>${esc(p.quantity)}</td><td>${esc(p.minimum_quantity)}</td></tr>`).join('');
+
+const stockAlert = (heading, sentence, p) =>
+  `<h2>${heading}</h2>
+   <p><strong>${esc(p.name)}</strong> ${sentence}</p>
+   <ul>${li('Part', p.name)}${li('Part number', p.manufacturer_part_number)}${li('On hand', p.quantity)}${li('Minimum', p.minimum_quantity)}</ul>
+   <p>Please reorder.</p>`;
 
 const EMAIL = {
   [EVENTS.INVENTORY_LOW]: (p) => ({
     subject: `Low Stock Alert: ${p.name}`,
-    html: `<h2>Low Stock Alert</h2><ul>${li('Part', p.name)}${li('On hand', p.quantity)}${li('Minimum', p.minimum_quantity)}</ul>`,
+    html: stockAlert('Low Stock Alert',
+      `is low on stock: ${esc(p.quantity)} on hand, minimum is ${esc(p.minimum_quantity)}.`, p),
   }),
   [EVENTS.INVENTORY_OUT]: (p) => ({
     subject: `Out of Stock Alert: ${p.name}`,
-    html: `<h2>Out of Stock Alert</h2><ul>${li('Part', p.name)}${li('Minimum', p.minimum_quantity)}</ul><p>Please reorder.</p>`,
+    html: stockAlert('Out of Stock Alert',
+      `is out of stock (0 on hand, minimum is ${esc(p.minimum_quantity)}).`, p),
   }),
   [EVENTS.INVENTORY_DIGEST]: (d) => ({
     subject: `Daily Inventory Alert Digest (${d.outParts.length} out, ${d.lowParts.length} low)`,

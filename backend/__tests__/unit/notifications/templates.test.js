@@ -7,6 +7,24 @@ test('inventory.out email has subject + html with part name', () => {
   expect(html).toContain('Pressure Spring');
 });
 
+test('inventory.low email body says the part is low, with on-hand, minimum and part number', () => {
+  const { subject, html } = renderEmail(EVENTS.INVENTORY_LOW, {
+    name: 'Embedding Belt', quantity: 1, minimum_quantity: 3, manufacturer_part_number: 'EB-200',
+  });
+  expect(subject).toBe('Low Stock Alert: Embedding Belt');
+  expect(html).toContain('<strong>Embedding Belt</strong> is low on stock');
+  expect(html).toMatch(/On hand:<\/strong> 1/);
+  expect(html).toMatch(/Minimum:<\/strong> 3/);
+  expect(html).toContain('EB-200');
+  expect(html).toMatch(/reorder/i);
+});
+
+test('alert emails escape HTML in part names', () => {
+  const { html } = renderEmail(EVENTS.INVENTORY_LOW, { name: 'Belt <5mm> & Co', quantity: 1, minimum_quantity: 3 });
+  expect(html).toContain('Belt &lt;5mm&gt; &amp; Co');
+  expect(html).not.toContain('<5mm>');
+});
+
 test('inventory.out sms is short and names the part', () => {
   const text = renderSms(EVENTS.INVENTORY_OUT, { name: 'Pressure Spring' });
   expect(text).toContain('Pressure Spring');
