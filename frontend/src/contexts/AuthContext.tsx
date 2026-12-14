@@ -25,6 +25,7 @@ interface AuthContextType {
   hasPermission: (permission: string) => boolean;
   userRole: string | null;
   badgeConfig: BadgeConfig;
+  badgeConfigLoaded: boolean;
   loginWithBadge: (badgeId: string) => Promise<{ token: string; user: User }>;
   endBadgeSession: (message?: string) => void;
   badgeError: string | null;
@@ -202,6 +203,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       hasPermission: checkPermission,
       userRole,
       badgeConfig,
+      badgeConfigLoaded,
       loginWithBadge,
       endBadgeSession,
       badgeError,

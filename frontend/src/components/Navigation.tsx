@@ -41,6 +41,7 @@ import {
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { theme, DARK_BG, DARK_SURFACE, PRIMARY_ORANGE } from '../theme';
+import BadgeSessionSwitcher from './BadgeSessionSwitcher';
 import DemoBanner from './demo/DemoBanner';
 import DemoRoleSwitcher from './demo/DemoRoleSwitcher';
 import DemoResetButton from './demo/DemoResetButton';
@@ -77,6 +78,7 @@ const Navigation: React.FC<NavigationProps> = ({ children }) => {
   const muiTheme = useTheme();
   const isMobile = useMediaQuery(muiTheme.breakpoints.down('md'));
   const [mobileOpen, setMobileOpen] = useState(false);
+  const isBadgeSession = user?.auth === 'badge';
 
   const MCS_BASE = process.env.REACT_APP_MCS_URL || 'http://localhost:3003';
 
@@ -201,7 +203,7 @@ const Navigation: React.FC<NavigationProps> = ({ children }) => {
               IMMS
             </Typography>
             <Typography variant="body2" sx={{ color: 'grey.400', mr: 2, display: { xs: 'none', sm: 'block' } }}>
-              {user?.username}
+              {isBadgeSession ? `Checking out as ${user?.technician_name}` : user?.username}
             </Typography>
             {IS_DEMO && <DemoRoleSwitcher currentRole={user?.role ?? null} />}
             {IS_DEMO && user?.role === 'admin' && <DemoResetButton />}
@@ -212,7 +214,7 @@ const Navigation: React.FC<NavigationProps> = ({ children }) => {
               onClick={handleLogout}
               sx={{ color: 'grey.300' }}
             >
-              Sign Out
+              {isBadgeSession ? 'Not you? Log out' : 'Sign Out'}
             </Button>
           </Toolbar>
         </AppBar>
@@ -356,6 +358,7 @@ const Navigation: React.FC<NavigationProps> = ({ children }) => {
           <Box sx={{ p: 2 }}>
             {children}
           </Box>
+          <BadgeSessionSwitcher />
         </Box>
       </Box>
     </ThemeProvider>

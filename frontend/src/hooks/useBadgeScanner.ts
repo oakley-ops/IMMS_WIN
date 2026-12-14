@@ -66,6 +66,8 @@ export function useBadgeScanner({ onScan, enabled = true }: BadgeScannerOptions)
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.altKey || event.metaKey) return;
+      // A held key auto-repeats faster than a reader types; readers send discrete presses
+      if (event.repeat) return;
       const isEnter = event.key === 'Enter';
       if (!isEnter && event.key.length !== 1) return;
 

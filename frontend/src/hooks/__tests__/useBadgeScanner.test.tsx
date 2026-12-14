@@ -91,6 +91,26 @@ describe('useBadgeScanner', () => {
     expect(onScan).toHaveBeenCalledWith(BADGE);
   });
 
+  it('a held key is never a scan', () => {
+    const onScan = jest.fn();
+    render(<Harness onScan={onScan} />);
+    fireEvent.keyDown(document.body, { key: 'a' });
+    for (let i = 0; i < 12; i++) {
+      act(() => {
+        jest.advanceTimersByTime(30);
+      });
+      fireEvent.keyDown(document.body, { key: 'a', repeat: true });
+    }
+    act(() => {
+      jest.advanceTimersByTime(30);
+    });
+    expect(fireEvent.keyDown(document.body, { key: 'Enter' })).toBe(true);
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+    expect(onScan).not.toHaveBeenCalled();
+  });
+
   it('does nothing while disabled', () => {
     const onScan = jest.fn();
     render(<Harness onScan={onScan} enabled={false} />);

@@ -11,8 +11,11 @@ import {
   ThemeProvider,
   FormControlLabel,
   Checkbox,
+  Collapse,
 } from '@mui/material';
+import Badge from '@mui/icons-material/Badge';
 import { useAuth } from '../contexts/AuthContext';
+import { useBadgeScanner } from '../hooks/useBadgeScanner';
 import { theme, PRIMARY_ORANGE, DARK_BG } from '../theme';
 
 // Allowlist of origins permitted as ?returnTo= targets. Without this the
@@ -36,6 +39,10 @@ const resolveReturnTo = (raw: string | null): string | null => {
   }
 };
 
+// UTF-8-safe, so free-text names with diacritics can't make btoa throw
+const encodeUserForFragment = (user: unknown): string =>
+  encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(user)))));
+
 const Login: React.FC = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -44,10 +51,50 @@ const Login: React.FC = () => {
     return localStorage.getItem('rememberMe') === 'true';
   });
   const [error, setError] = useState('');
-  const { login, isAuthenticated, loading, user } = useAuth();
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const {
+    login,
+    isAuthenticated,
+    loading,
+    user,
+    badgeConfig,
+    badgeConfigLoaded,
+    loginWithBadge,
+    badgeError,
+    clearBadgeError,
+  } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnTo = resolveReturnTo(searchParams.get('returnTo'));
+
+  const finishLogin = (token: string, signedInUser: unknown) => {
+    if (returnTo) {
+      const frag = `token=${encodeURIComponent(token)}&user=${encodeUserForFragment(signedInUser)}`;
+      window.location.replace(`${returnTo}#${frag}`);
+      return;
+    }
+    navigate('/');
+  };
+
+  const handleBadgeScan = async (badgeId: string) => {
+    clearBadgeError();
+    setError('');
+    setSigningIn(true);
+    try {
+      const { token, user: badgeUser } = await loginWithBadge(badgeId);
+      finishLogin(token, badgeUser);
+    } catch (err: any) {
+      setError(err.message || 'Badge login failed');
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  useBadgeScanner({
+    onScan: handleBadgeScan,
+    enabled: badgeConfig.enabled && !isAuthenticated && !signingIn,
+  });
 
   // Already-authenticated user with a valid returnTo: forward immediately
   // using the existing token instead of asking them to log in again.
@@ -55,11 +102,11 @@ const Login: React.FC = () => {
     if (loading || !isAuthenticated || !returnTo || !user) return;
     const token = localStorage.getItem('token');
     if (!token) return;
-    const frag = `token=${encodeURIComponent(token)}&user=${encodeURIComponent(btoa(JSON.stringify(user)))}`;
+    const frag = `token=${encodeURIComponent(token)}&user=${encodeUserForFragment(user)}`;
     window.location.replace(`${returnTo}#${frag}`);
   }, [loading, isAuthenticated, returnTo, user]);
 
-  if (loading) {
+  if (loading || !badgeConfigLoaded) {
     return (
       <Container maxWidth="sm" sx={{ mt: 8, display: 'flex', justifyContent: 'center' }}>
         <Typography>Loading...</Typography>
@@ -83,12 +130,7 @@ const Login: React.FC = () => {
     e.preventDefault();
     try {
       const { token, user } = await login(username, password, rememberMe);
-      if (returnTo) {
-        const frag = `token=${encodeURIComponent(token)}&user=${encodeURIComponent(btoa(JSON.stringify(user)))}`;
-        window.location.replace(`${returnTo}#${frag}`);
-        return;
-      }
-      navigate('/');
+      finishLogin(token, user);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to login');
     }
@@ -130,12 +172,36 @@ const Login: React.FC = () => {
               Inventory Management System
             </Typography>
 
-            {error && (
+            {(error || badgeError) && (
               <Alert severity="error" sx={{ mb: 2 }}>
-                {error}
+                {error || badgeError}
               </Alert>
             )}
 
+            {badgeConfig.enabled && (
+              <>
+                <Box
+                  sx={{
+                    textAlign: 'center',
+                    py: 3,
+                    mb: 1,
+                    border: `2px dashed ${PRIMARY_ORANGE}`,
+                    borderRadius: 2,
+                  }}
+                >
+                  <Badge sx={{ fontSize: 48, color: PRIMARY_ORANGE }} />
+                  <Typography variant="h6">Swipe your badge</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Hold it to the reader
+                  </Typography>
+                </Box>
+                <Button fullWidth onClick={() => setShowPasswordForm((v) => !v)} sx={{ mb: 1 }}>
+                  Sign in with username & password
+                </Button>
+              </>
+            )}
+
+            <Collapse in={!badgeConfig.enabled || showPasswordForm} unmountOnExit={false}>
             <form onSubmit={handleSubmit}>
               <TextField
                 label="Username"
@@ -144,7 +210,7 @@ const Login: React.FC = () => {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
-                autoFocus
+                autoFocus={!badgeConfig.enabled}
                 sx={{ mb: 1 }}
               />
               <TextField
@@ -179,6 +245,7 @@ const Login: React.FC = () => {
                 Login
               </Button>
             </form>
+            </Collapse>
           </Paper>
         </Container>
       </Box>

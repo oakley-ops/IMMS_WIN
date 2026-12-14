@@ -46,9 +46,9 @@ describe('Navigation Component', () => {
 
   test('renders navigation links', () => {
     renderNav();
-    expect(screen.getByText(/PARTS/i)).toBeInTheDocument();
-    expect(screen.getByText(/TRANSACTIONS/i)).toBeInTheDocument();
-    expect(screen.getByText(/MACHINES/i)).toBeInTheDocument();
+    expect(screen.getByText('PARTS')).toBeInTheDocument();
+    expect(screen.getByText('PARTS USAGE HISTORY')).toBeInTheDocument();
+    expect(screen.getByText('MACHINES')).toBeInTheDocument();
     expect(screen.getByText('DASHBOARD')).toBeInTheDocument();
   });
 
