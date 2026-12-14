@@ -121,4 +121,27 @@ describe('technician changes carry over to badges', () => {
     await controller.deleteTechnician({ params: { id: '7' } }, delMissing);
     expect(delMissing.status).toHaveBeenCalledWith(404);
   });
+
+  test('update: a failing pool.connect still answers with the old 500', async () => {
+    pool.connect.mockRejectedValue(new Error('no db'));
+    const res = makeRes();
+    await controller.updateTechnician({ params: { id: '7' }, body: { name: 'J' } }, res);
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Failed to update technician' });
+  });
+
+  test('delete: a failing pool.connect still answers with the old 500 and details', async () => {
+    pool.connect.mockRejectedValue(new Error('no db'));
+    const res = makeRes();
+    await controller.deleteTechnician({ params: { id: '7' } }, res);
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Failed to delete technician', details: 'no db' });
+  });
+
+  test('update: a non-string name still answers with the old 500', async () => {
+    const res = makeRes();
+    await controller.updateTechnician({ params: { id: '7' }, body: { name: 5 } }, res);
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Failed to update technician' });
+  });
 });

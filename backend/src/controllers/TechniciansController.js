@@ -94,16 +94,17 @@ class TechniciansController {
 
   // Update a technician (name/active changes carry over to their badges)
   async updateTechnician(req, res) {
-    const { id } = req.params;
-    const { name, active } = req.body;
-
-    if (!name || name.trim() === '') {
-      return res.status(400).json({ error: 'Technician name is required' });
-    }
-
-    const trimmedName = name.trim();
-    const client = await pool.connect();
+    let client;
     try {
+      const { id } = req.params;
+      const { name, active } = req.body;
+
+      if (!name || name.trim() === '') {
+        return res.status(400).json({ error: 'Technician name is required' });
+      }
+
+      const trimmedName = name.trim();
+      client = await pool.connect();
       await client.query('BEGIN');
 
       // Check if another technician with the same name exists
@@ -133,19 +134,20 @@ class TechniciansController {
 
       res.json(row);
     } catch (error) {
-      await rollbackQuietly(client);
+      if (client) await rollbackQuietly(client);
       console.error('Error updating technician:', error);
       res.status(500).json({ error: 'Failed to update technician' });
     } finally {
-      client.release();
+      if (client) client.release();
     }
   }
 
   // Delete (deactivate) a technician; their badges are turned off with them
   async deleteTechnician(req, res) {
-    const { id } = req.params;
-    const client = await pool.connect();
+    let client;
     try {
+      const { id } = req.params;
+      client = await pool.connect();
       await client.query('BEGIN');
 
       // First check if the technician exists
@@ -171,11 +173,11 @@ class TechniciansController {
 
       res.json({ message: 'Technician deactivated successfully', technician: row });
     } catch (error) {
-      await rollbackQuietly(client);
+      if (client) await rollbackQuietly(client);
       console.error('Error deleting technician:', error);
       res.status(500).json({ error: 'Failed to delete technician', details: error.message });
     } finally {
-      client.release();
+      if (client) client.release();
     }
   }
 

@@ -39,7 +39,7 @@ describe('setTechnicianBadge', () => {
     const s = sqls(calls);
     const begin = s.indexOf('BEGIN');
     const claim = s.findIndex((q) => /^INSERT INTO badge_registrations/.test(q));
-    const off = s.findIndex((q) => /SET active = false .* badge_id <> \$2/.test(q));
+    const off = s.findIndex((q) => /SET active = false\b[\s\S]*badge_id <> \$2/.test(q));
     const commit = s.indexOf('COMMIT');
     expect(begin).toBeLessThan(claim);
     expect(claim).toBeLessThan(off);

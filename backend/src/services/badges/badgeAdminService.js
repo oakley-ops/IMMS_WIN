@@ -100,9 +100,8 @@ async function setTechnicianBadge(pool, technicianId, badgeId) {
       technicianId: t.technician_id,
       sameRow: (row) => row.technician_id === t.technician_id,
     });
-    // "false ," (space kept) so the statement matches the brief's /SET active = false .* badge_id <> \$2/
     await client.query(
-      'UPDATE badge_registrations SET active = false , updated_at = NOW() WHERE technician_id = $1 AND badge_id <> $2 AND active',
+      'UPDATE badge_registrations SET active = false, updated_at = NOW() WHERE technician_id = $1 AND badge_id <> $2 AND active',
       [t.technician_id, badgeId]
     );
     return loadRow(client, badgeId);
