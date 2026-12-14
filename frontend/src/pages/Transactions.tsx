@@ -23,7 +23,7 @@ import {
   CalendarToday as CalendarIcon,
 } from '@mui/icons-material';
 import ExcelJS from 'exceljs';
-import axios from 'axios';
+import axios from '../utils/axios';
 import DataTable, { ColumnDef } from '../components/DataTable';
 
 interface Transaction {
@@ -113,16 +113,20 @@ const Transactions = () => {
       if (end) params.append('endDate', `${end}T23:59:59`);
 
       const url = `/api/v1/transactions?${params.toString()}`;
-      console.log('Fetching transactions from URL:', url);
-      console.log('Date params:', { start, end });
 
       const response = await axios.get<Transaction[]>(url);
-      console.log('Transactions response:', response.data.length, 'transactions');
+      if (!Array.isArray(response.data)) {
+        // A non-array payload means the request never reached the API (e.g. an
+        // SPA index.html fallback), so fail loudly instead of rendering it.
+        throw new Error('Unexpected response from the transactions API.');
+      }
       setTransactions(response.data);
       setFilteredTransactions(response.data);
     } catch (error: any) {
       console.error('Error fetching transactions:', error);
-      setError(error.response?.data?.details || error.response?.data?.error || 'An unexpected error occurred.');
+      setTransactions([]);
+      setFilteredTransactions([]);
+      setError(error.response?.data?.details || error.response?.data?.error || error.message || 'An unexpected error occurred.');
     } finally {
       setLoading(false);
     }
