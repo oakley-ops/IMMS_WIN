@@ -100,3 +100,6 @@ UsersFiserCQM/
 # Physical count sheets: generated per count, and the snapshot/CSV hold live
 # stock figures that shouldn't land in git
 backend/count-sheets/
+
+# Claude Code worktrees (nested checkouts)
+.claude/worktrees/
