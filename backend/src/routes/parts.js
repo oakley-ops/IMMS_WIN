@@ -11,6 +11,11 @@ const PartImageService = require('../services/PartImageService');
 const searchIndexer = require('../services/search/searchIndexer');
 const { rankPartIds } = require('../services/search/searchService');
 const { currentTenantId } = require('../middleware/tenantScope');
+const {
+  PERFORMED_BY_COLUMNS,
+  PERFORMED_BY_JOINS,
+  withPerformedBy,
+} = require('../services/transactions/performedBy');
 const { addClient, removeClient, notifyInventoryChange } = require('../services/inventory/inventoryEvents');
 
 // Define role permissions
@@ -1057,10 +1062,12 @@ router.get('/usage/history', async (req, res) => {
         t.notes as reason,
         t.type as transaction_type,
         COALESCE(p.unit_cost, 0) as unit_cost,
-        m.name as machine_name
+        m.name as machine_name,
+        ${PERFORMED_BY_COLUMNS}
       FROM transactions t
       LEFT JOIN parts p ON t.part_id = p.part_id
       LEFT JOIN machines m ON t.machine_id = m.machine_id
+      ${PERFORMED_BY_JOINS}
       WHERE t.type IN ('usage', 'return', 'restock')
     `;
 
@@ -1083,7 +1090,7 @@ router.get('/usage/history', async (req, res) => {
     const result = await executeWithRetry(query, queryParams);
     console.log('Query result:', { rowCount: result.rowCount });
 
-    res.json(result.rows);
+    res.json(withPerformedBy(result.rows));
   } catch (err) {
     console.error('Error fetching parts usage history:', err);
     throw err;
