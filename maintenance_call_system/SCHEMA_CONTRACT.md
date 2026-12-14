@@ -71,11 +71,13 @@ POST /api/v1/parts/usage
 Body: { part_id, quantity, reason?, work_order_number? }
 ```
 
-(defined directly on the Express app in IMMS's `backend/index.js`, not
-under a router — it predates MCS and is also used elsewhere in IMMS).
-IMMS does the quantity check, decrement, and `transactions` insert
-transactionally and returns the created transaction row, or a 400 with
-`{ error, available, requested }` on insufficient stock.
+(handled in IMMS's `backend/src/routes/partMovements.js`; it predates MCS
+and is also used elsewhere in IMMS). A call with no `Authorization` header
+is still accepted (that is how MCS calls it). IMMS locks the part row, does
+the quantity check, decrement, and `transactions` insert in one database
+transaction and returns `{ success, message, transaction }` (the created
+transaction row), or a 400 with `{ error, available, requested }` on
+insufficient stock.
 
 MCS calls this once per logged part (`reason: 'Maintenance call
 resolution'`, `work_order_number: 'MC-<call_id>'`), with a 3s timeout.

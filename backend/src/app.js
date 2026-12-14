@@ -72,6 +72,7 @@ const workOrdersRouter = require('./routes/workOrders');
 const searchRouter = require('./routes/search');
 
 // Routes
+app.use('/api/v1/parts', require('./routes/partMovements'));
 app.use('/api/v1/parts', partsRouter);
 app.use('/api/v1/users', usersRouter);
 app.use('/api/v1/test', testRouter);
