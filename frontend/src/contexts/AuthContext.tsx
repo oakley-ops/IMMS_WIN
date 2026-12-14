@@ -40,6 +40,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [badgeConfig, setBadgeConfig] = useState<BadgeConfig>(DEFAULT_BADGE_CONFIG);
+  const [badgeConfigLoaded, setBadgeConfigLoaded] = useState(false);
   const [badgeError, setBadgeError] = useState<string | null>(null);
 
   // Get the user's role as a convenience property
@@ -67,7 +68,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .then((config) => {
         if (!cancelled) setBadgeConfig(config);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .then(() => {
+        if (!cancelled) setBadgeConfigLoaded(true);
+      });
 
     // Cleanup
     return () => {
@@ -147,7 +151,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Badge sessions end after a few idle minutes (no warning countdown)
   useBadgeIdleLogout({
-    active: user?.auth === 'badge',
+    // Wait for the configured limit so a reload can't be judged against the 3-minute default
+    active: user?.auth === 'badge' && badgeConfigLoaded,
     idleMinutes: badgeConfig.idleMinutes,
     onIdle: handleLogout,
   });

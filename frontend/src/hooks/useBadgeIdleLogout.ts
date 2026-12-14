@@ -6,9 +6,28 @@ const ACTIVITY_EVENTS = ['keydown', 'mousedown', 'touchstart', 'wheel'] as const
 const WRITE_THROTTLE_MS = 5000;
 const CHECK_INTERVAL_MS = 10000;
 
+/** The stored last-activity time, or 0 when it is missing, corrupt or storage is unreadable. */
+function readStamp(): number {
+  try {
+    const value = Number(localStorage.getItem(BADGE_ACTIVITY_KEY));
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeStamp(time: number): void {
+  try {
+    localStorage.setItem(BADGE_ACTIVITY_KEY, String(time));
+  } catch {
+    /* storage unavailable: the in-memory clock still enforces the limit */
+  }
+}
+
 /**
  * Ends a badge session after `idleMinutes` without input. The last-activity time lives in
- * localStorage so the kiosk's periodic page reload can't reset (or dodge) the idle clock.
+ * localStorage so the kiosk's periodic page reload can't reset (or dodge) the idle clock;
+ * an in-memory copy keeps the limit enforced if storage is unreadable or corrupt.
  * `onIdle` fires at most once per activation.
  */
 export function useBadgeIdleLogout(opts: { active: boolean; idleMinutes: number; onIdle: () => void }): void {
@@ -23,31 +42,27 @@ export function useBadgeIdleLogout(opts: { active: boolean; idleMinutes: number;
     let fired = false;
     let lastWrite = 0;
 
-    const stamp = () => {
-      try {
-        localStorage.setItem(BADGE_ACTIVITY_KEY, String(Date.now()));
-      } catch {
-        /* storage unavailable: idle check below treats it as no timestamp */
-      }
-    };
+    // A valid stored time (possibly stale after a reload) wins; otherwise start the clock now.
+    const stored = readStamp();
+    let lastActivity = stored || Date.now();
+    if (!stored) writeStamp(lastActivity);
 
     const check = () => {
       if (fired) return;
-      const stored = Number(localStorage.getItem(BADGE_ACTIVITY_KEY));
-      if (stored && Date.now() - stored > limitMs) {
+      if (Date.now() - Math.max(readStamp(), lastActivity) > limitMs) {
         fired = true;
         onIdleRef.current();
       }
     };
 
-    if (!localStorage.getItem(BADGE_ACTIVITY_KEY)) stamp();
     check();
 
     const onActivity = () => {
       const now = Date.now();
+      lastActivity = now;
       if (now - lastWrite < WRITE_THROTTLE_MS) return;
       lastWrite = now;
-      stamp();
+      writeStamp(now);
     };
 
     ACTIVITY_EVENTS.forEach((e) => window.addEventListener(e, onActivity));

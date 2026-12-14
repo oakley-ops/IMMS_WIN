@@ -88,4 +88,37 @@ describe('useBadgeIdleLogout', () => {
     });
     expect(onIdle).not.toHaveBeenCalled();
   });
+
+  it('a missing timestamp is set to now on mount', () => {
+    renderHook(() => useBadgeIdleLogout({ active: true, idleMinutes: 3, onIdle: jest.fn() }));
+    expect(localStorage.getItem(BADGE_ACTIVITY_KEY)).toBe(String(Date.now()));
+  });
+
+  it('a corrupt stored value is restamped and the session still logs out after the limit', () => {
+    localStorage.setItem(BADGE_ACTIVITY_KEY, 'abc');
+    const onIdle = jest.fn();
+    renderHook(() => useBadgeIdleLogout({ active: true, idleMinutes: 3, onIdle }));
+    expect(Number.isFinite(Number(localStorage.getItem(BADGE_ACTIVITY_KEY)))).toBe(true);
+    expect(onIdle).not.toHaveBeenCalled();
+    act(() => {
+      jest.advanceTimersByTime(3 * MIN + 10 * 1000);
+    });
+    expect(onIdle).toHaveBeenCalledTimes(1);
+  });
+
+  it('unreadable storage does not crash and still logs out after the limit', () => {
+    const spy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied');
+    });
+    try {
+      const onIdle = jest.fn();
+      renderHook(() => useBadgeIdleLogout({ active: true, idleMinutes: 3, onIdle }));
+      act(() => {
+        jest.advanceTimersByTime(3 * MIN + 10 * 1000);
+      });
+      expect(onIdle).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

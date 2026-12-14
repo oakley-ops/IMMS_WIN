@@ -132,4 +132,36 @@ describe('AuthContext badge sessions', () => {
     });
     expect(auth.badgeError).toBeNull();
   });
+
+  it('does not idle-log-out a reloaded session on the default limit while the config is still loading', async () => {
+    jest.useFakeTimers();
+    try {
+      localStorage.setItem('token', 'badge-token');
+      localStorage.setItem('authMethod', 'badge');
+      localStorage.setItem(BADGE_ACTIVITY_KEY, String(Date.now() - 4 * 60 * 1000));
+      mockAxios.get.mockResolvedValue({ data: { user: badgeUser } });
+      let resolveConfig: (c: { enabled: boolean; idleMinutes: number }) => void = () => {};
+      mockedBadgeApi.getConfig.mockReturnValue(new Promise((res) => { resolveConfig = res; }));
+
+      await renderAuth();
+      expect(auth.isAuthenticated).toBe(true);
+
+      await act(async () => {
+        jest.advanceTimersByTime(20 * 1000);
+      });
+      expect(auth.isAuthenticated).toBe(true);
+
+      await act(async () => {
+        resolveConfig({ enabled: true, idleMinutes: 10 });
+      });
+      expect(auth.isAuthenticated).toBe(true);
+
+      await act(async () => {
+        jest.advanceTimersByTime(10 * 60 * 1000 + 10 * 1000);
+      });
+      expect(auth.isAuthenticated).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
