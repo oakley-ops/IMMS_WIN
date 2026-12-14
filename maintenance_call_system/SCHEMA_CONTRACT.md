@@ -133,6 +133,12 @@ Both sides sign and verify with the same `JWT_SECRET` env var.
 }
 ```
 
+Badge sessions (RFID badge login) add optional claims: `technician_id`,
+`technician_name`, `badge_id` and `auth: "badge"`. A badge token always
+carries `role: "tech"` for the shared account named by IMMS's
+`BADGE_LOGIN_USERNAME`, and lives for `BADGE_TOKEN_TTL` (default `12h`).
+MCS needs no code change: it passes the claims through.
+
 If you add a claim (e.g. `permissions`), update both sides simultaneously
 and bump this section. If you change the secret, rotate it on both apps in
 lockstep or all in-flight sessions break.
@@ -159,6 +165,7 @@ without coordinating:
 
 - Renaming or removing any column listed under "Columns MCS reads".
 - Changing the JWT payload field names or types.
+- Renaming a badge claim (`technician_id`, `technician_name`, `badge_id`, `auth`).
 - Rotating `JWT_SECRET` on only one app.
 - Changing IMMS's password hashing scheme **and** somehow re-introducing
   password reads on the MCS side (today MCS does not read `password_hash`,
