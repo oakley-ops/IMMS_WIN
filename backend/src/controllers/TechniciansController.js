@@ -1,4 +1,13 @@
 ﻿const { pool } = require('../../db');
+const { syncTechnicianBadges } = require('../services/badges/badgeAdminService');
+
+async function rollbackQuietly(client) {
+  try {
+    await client.query('ROLLBACK');
+  } catch (_) {
+    // the original error is the one worth reporting
+  }
+}
 
 class TechniciansController {
   // Get all active technicians
@@ -83,69 +92,90 @@ class TechniciansController {
     }
   }
 
-  // Update a technician
+  // Update a technician (name/active changes carry over to their badges)
   async updateTechnician(req, res) {
+    const { id } = req.params;
+    const { name, active } = req.body;
+
+    if (!name || name.trim() === '') {
+      return res.status(400).json({ error: 'Technician name is required' });
+    }
+
+    const trimmedName = name.trim();
+    const client = await pool.connect();
     try {
-      const { id } = req.params;
-      const { name, active } = req.body;
-      
-      if (!name || name.trim() === '') {
-        return res.status(400).json({ error: 'Technician name is required' });
-      }
-      
-      const trimmedName = name.trim();
-      
+      await client.query('BEGIN');
+
       // Check if another technician with the same name exists
-      const existingTechnician = await pool.query(
+      const existingTechnician = await client.query(
         'SELECT technician_id FROM technicians WHERE name = $1 AND active = true AND technician_id != $2',
         [trimmedName, id]
       );
-      
+
       if (existingTechnician.rows.length > 0) {
+        await client.query('ROLLBACK');
         return res.status(400).json({ error: 'A technician with this name already exists' });
       }
-      
-      const result = await pool.query(
+
+      const result = await client.query(
         'UPDATE technicians SET name = $1, active = $2, updated_at = CURRENT_TIMESTAMP WHERE technician_id = $3 RETURNING technician_id, name, active, created_at, updated_at',
         [trimmedName, active !== undefined ? active : true, id]
       );
-      
+
       if (result.rows.length === 0) {
+        await client.query('ROLLBACK');
         return res.status(404).json({ error: 'Technician not found' });
       }
-      
-      res.json(result.rows[0]);
+
+      const row = result.rows[0];
+      await syncTechnicianBadges(client, { technicianId: row.technician_id, name: row.name, active: row.active });
+      await client.query('COMMIT');
+
+      res.json(row);
     } catch (error) {
+      await rollbackQuietly(client);
       console.error('Error updating technician:', error);
       res.status(500).json({ error: 'Failed to update technician' });
+    } finally {
+      client.release();
     }
   }
 
-  // Delete (deactivate) a technician
+  // Delete (deactivate) a technician; their badges are turned off with them
   async deleteTechnician(req, res) {
+    const { id } = req.params;
+    const client = await pool.connect();
     try {
-      const { id } = req.params;
-      
+      await client.query('BEGIN');
+
       // First check if the technician exists
-      const existingTechnician = await pool.query(
+      const existingTechnician = await client.query(
         'SELECT technician_id, name, active FROM technicians WHERE technician_id = $1',
         [id]
       );
-      
+
       if (existingTechnician.rows.length === 0) {
+        await client.query('ROLLBACK');
         return res.status(404).json({ error: 'Technician not found' });
       }
-      
+
       // Update the technician to inactive
-      const result = await pool.query(
+      const result = await client.query(
         'UPDATE technicians SET active = false, updated_at = CURRENT_TIMESTAMP WHERE technician_id = $1 RETURNING technician_id, name, active, created_at, updated_at',
         [id]
       );
-      
-      res.json({ message: 'Technician deactivated successfully', technician: result.rows[0] });
+
+      const row = result.rows[0];
+      await syncTechnicianBadges(client, { technicianId: row.technician_id, name: row.name, active: row.active });
+      await client.query('COMMIT');
+
+      res.json({ message: 'Technician deactivated successfully', technician: row });
     } catch (error) {
+      await rollbackQuietly(client);
       console.error('Error deleting technician:', error);
       res.status(500).json({ error: 'Failed to delete technician', details: error.message });
+    } finally {
+      client.release();
     }
   }
 
