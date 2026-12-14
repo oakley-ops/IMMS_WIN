@@ -27,7 +27,7 @@ describe('requirePermission', () => {
   });
 
   it('calls next() immediately for admin role without querying db', async () => {
-    const mw = requirePermission('badges_add');
+    const mw = requirePermission('readers_manage');
     const req = { user: { id: 1, role: 'admin' } };
     const res = mockRes();
     const next = vi.fn();
@@ -57,8 +57,8 @@ describe('requirePermission', () => {
   });
 
   it('queries db and calls next() when explicit grant exists', async () => {
-    db.query.mockResolvedValueOnce({ rows: [{ badges_add: true }] });
-    const mw = requirePermission('badges_add');
+    db.query.mockResolvedValueOnce({ rows: [{ readers_manage: true }] });
+    const mw = requirePermission('readers_manage');
     const req = { user: { id: 3, role: 'purchasing' } };
     const res = mockRes();
     const next = vi.fn();
@@ -68,8 +68,8 @@ describe('requirePermission', () => {
   });
 
   it('returns 403 when db row has the permission set to false', async () => {
-    db.query.mockResolvedValueOnce({ rows: [{ badges_add: false }] });
-    const mw = requirePermission('badges_add');
+    db.query.mockResolvedValueOnce({ rows: [{ readers_manage: false }] });
+    const mw = requirePermission('readers_manage');
     const req = { user: { id: 3, role: 'purchasing' } };
     const res = mockRes();
     const next = vi.fn();
@@ -80,7 +80,7 @@ describe('requirePermission', () => {
 
   it('returns 403 when no row exists in db for user', async () => {
     db.query.mockResolvedValueOnce({ rows: [] });
-    const mw = requirePermission('badges_add');
+    const mw = requirePermission('readers_manage');
     const req = { user: { id: 3, role: 'purchasing' } };
     const res = mockRes();
     const next = vi.fn();
@@ -90,7 +90,7 @@ describe('requirePermission', () => {
   });
 
   it('returns 401 when req.user is not set', async () => {
-    const mw = requirePermission('badges_add');
+    const mw = requirePermission('readers_manage');
     const req = {};
     const res = mockRes();
     const next = vi.fn();
@@ -100,7 +100,7 @@ describe('requirePermission', () => {
   });
 
   it('returns 401 when req.user has no id field', async () => {
-    const mw = requirePermission('badges_add');
+    const mw = requirePermission('readers_manage');
     const req = { user: { role: 'tech' } }; // missing id
     const res = mockRes();
     const next = vi.fn();
@@ -111,7 +111,7 @@ describe('requirePermission', () => {
 
   it('returns 500 when db query throws', async () => {
     db.query.mockRejectedValueOnce(new Error('db down'));
-    const mw = requirePermission('badges_add');
+    const mw = requirePermission('readers_manage');
     const req = { user: { id: 3, role: 'purchasing' } };
     const res = mockRes();
     const next = vi.fn();

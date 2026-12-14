@@ -320,6 +320,18 @@ describe('PUT /:id/resume', () => {
   });
 });
 
+describe('badge admin', () => {
+  it('badge writes are no longer served by MCS', async () => {
+    const post = await request(app)
+      .post('/admin/badges')
+      .send({ badge_id: 'B1', person_name: 'Pat', role: 'operator' });
+    expect(post.status).toBe(404);
+    const put = await request(app).put('/admin/badges/B1').send({ active: false });
+    expect(put.status).toBe(404);
+    expect(db.query).not.toHaveBeenCalled();
+  });
+});
+
 describe('GET /stats/parts-metrics', () => {
   it('returns top_parts, by_machine, and by_tech arrays', async () => {
     db.query

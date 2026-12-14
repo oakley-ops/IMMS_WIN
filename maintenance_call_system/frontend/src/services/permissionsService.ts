@@ -11,7 +11,6 @@ api.interceptors.request.use((config) => {
 });
 
 export interface UserPermissions {
-  badges_add: boolean;
   readers_manage: boolean;
   calls_manage: boolean;
   analytics_view: boolean;

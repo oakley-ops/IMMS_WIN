@@ -11,8 +11,8 @@ side treats the columns it reads as a stable contract.
 
 | Owner | Tables |
 |---|---|
-| **IMMS** | `users`, `machines`, `technicians`, `parts`, `pm_sessions`, `transactions`, `purchase_orders` (and related), `login_attempts` |
-| **MCS**  | `maintenance_calls`, `badge_registrations`, `badge_readers`, `maintenance_call_parts`, `call_board_layouts`, `call_board_tiles` |
+| **IMMS** | `users`, `machines`, `technicians`, `parts`, `pm_sessions`, `transactions`, `purchase_orders` (and related), `login_attempts`, `badge_registrations` |
+| **MCS**  | `maintenance_calls`, `badge_readers`, `maintenance_call_parts`, `call_board_layouts`, `call_board_tiles` |
 
 **Rule:** if you need to add a column to a non-owned table, add it in the
 owning project's migrations and reference it (don't `ALTER` from the wrong
@@ -51,6 +51,20 @@ the contract:
 |---|---|---|
 | `technician_id` | INTEGER PK | FK from `maintenance_calls` |
 | `name` (or first/last) | VARCHAR | Display |
+
+### `badge_registrations` (IMMS writes it; MCS only reads it)
+
+Badges are registered, edited and turned off in IMMS (Technicians page). MCS
+resolves swipes at machine stations against it and lists it read-only.
+`maintenance_calls` keeps its foreign keys to `badge_id`.
+
+| Column | Type | Used for |
+|---|---|---|
+| `badge_id` | VARCHAR PK | Swipe lookup; FK from `maintenance_calls` |
+| `person_name` | VARCHAR | Display |
+| `role` | VARCHAR | `operator` or `technician` swipe behaviour |
+| `technician_id` | INTEGER | Links a technician badge to `technicians` |
+| `active` | BOOLEAN | Swipes from inactive badges are rejected |
 
 ### `parts`
 

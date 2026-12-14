@@ -512,32 +512,6 @@ const listBadges = async (db) => {
   return result.rows;
 };
 
-const upsertBadge = async (db, { badge_id, person_name, role, technician_id }) => {
-  const result = await db.query(
-    `INSERT INTO badge_registrations (badge_id, person_name, role, technician_id)
-         VALUES ($1, $2, $3, $4)
-       ON CONFLICT (badge_id) DO UPDATE
-         SET person_name = $2, role = $3, technician_id = $4, active = true, updated_at = NOW()
-     RETURNING *`,
-    [badge_id, person_name, role, technician_id || null]
-  );
-  return result.rows[0];
-};
-
-const updateBadge = async (db, badgeId, { person_name, role, technician_id, active }) => {
-  const result = await db.query(
-    `UPDATE badge_registrations
-        SET person_name = COALESCE($1, person_name),
-            role = COALESCE($2, role),
-            technician_id = $3,
-            active = COALESCE($4, active),
-            updated_at = NOW()
-      WHERE badge_id = $5 RETURNING *`,
-    [person_name, role, technician_id ?? null, active, badgeId]
-  );
-  return result.rows[0];
-};
-
 // ─── Reader admin ───────────────────────────────────────────────────────────
 
 const listReaders = async (db) => {
@@ -601,8 +575,6 @@ module.exports = {
   callMetrics,
   partsMetrics,
   listBadges,
-  upsertBadge,
-  updateBadge,
   listReaders,
   insertReader,
   updateReader,

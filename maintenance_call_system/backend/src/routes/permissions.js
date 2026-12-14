@@ -101,7 +101,6 @@ router.put(
     // Merge body with current stored values (partial update).
     const current = await repo.getPermissions(db, userId);
     const merged = {
-      badges_add:       req.body.badges_add       ?? current.badges_add,
       readers_manage:   req.body.readers_manage   ?? current.readers_manage,
       calls_manage:     req.body.calls_manage     ?? current.calls_manage,
       analytics_view:   req.body.analytics_view   ?? current.analytics_view,

@@ -191,29 +191,6 @@ router.get('/admin/badges', auth, handler(async (req, res) =>
   res.json(await repo.listBadges(db))
 ));
 
-router.post(
-  '/admin/badges',
-  auth,
-  requirePermission('badges_add'),
-  validate({ body: S.createBadgeBody }),
-  handler(async (req, res) => res.status(201).json(await repo.upsertBadge(db, req.body)))
-);
-
-router.put(
-  '/admin/badges/:badge_id',
-  auth,
-  (req, res, next) => {
-    if (req.user?.role !== 'admin') return errors.forbidden(res, 'Admin access required');
-    return next();
-  },
-  validate({ body: S.updateBadgeBody }),
-  handler(async (req, res) => {
-    const updated = await repo.updateBadge(db, req.params.badge_id, req.body);
-    if (!updated) return errors.notFound(res, 'Badge not found');
-    return res.json(updated);
-  })
-);
-
 // ─── Reader admin ───────────────────────────────────────────────────────────
 
 router.get('/admin/readers', auth, handler(async (req, res) =>

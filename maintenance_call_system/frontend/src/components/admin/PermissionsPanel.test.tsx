@@ -19,7 +19,7 @@ const sampleUsers = [
     user_id: 2,
     username: 'maria.santos',
     role: 'tech',
-    permissions: { badges_add: false, readers_manage: false, calls_manage: true, analytics_view: true, skilled_operator: false },
+    permissions: { readers_manage: false, calls_manage: true, analytics_view: true, skilled_operator: false },
     updated_at: null,
     updated_by_username: null,
   },
@@ -27,7 +27,7 @@ const sampleUsers = [
     user_id: 3,
     username: 'john.doe',
     role: 'purchasing',
-    permissions: { badges_add: false, readers_manage: false, calls_manage: false, analytics_view: false, skilled_operator: false },
+    permissions: { readers_manage: false, calls_manage: false, analytics_view: false, skilled_operator: false },
     updated_at: null,
     updated_by_username: null,
   },
@@ -58,15 +58,15 @@ describe('PermissionsPanel', () => {
     render(<PermissionsPanel />);
     await screen.findByText('maria.santos');
     await userEvent.click(screen.getByText('maria.santos'));
-    expect(await screen.findByLabelText(/Add new badges/i)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Manage badge readers/i)).toBeInTheDocument();
   });
 
-  it('locked items render with a lock icon (Edit / deactivate badges)', async () => {
+  it('locked items render with a lock icon (Manage permissions)', async () => {
     render(<PermissionsPanel />);
     await screen.findByText('maria.santos');
     await userEvent.click(screen.getByText('maria.santos'));
-    await screen.findByLabelText(/Add new badges/i);
-    expect(screen.getByText(/Edit \/ deactivate badges/i)).toBeInTheDocument();
+    await screen.findByLabelText(/Manage badge readers/i);
+    expect(screen.getByText(/Manage permissions/i)).toBeInTheDocument();
     const lockIcons = screen.getAllByTestId('lock-icon');
     expect(lockIcons.length).toBeGreaterThanOrEqual(1);
   });
@@ -74,23 +74,23 @@ describe('PermissionsPanel', () => {
   it('applies Supervisor preset when clicked', async () => {
     render(<PermissionsPanel />);
     await screen.findByText('maria.santos');
-    await userEvent.click(screen.getByText('maria.santos'));
+    await userEvent.click(screen.getByText('john.doe'));
     await screen.findByRole('button', { name: /Supervisor/i });
     await userEvent.click(screen.getByRole('button', { name: /Supervisor/i }));
-    const badgesAddCheckbox = screen.getByLabelText(/Add new badges/i) as HTMLInputElement;
-    expect(badgesAddCheckbox.checked).toBe(true);
+    const callsCheckbox = screen.getByLabelText(/Create \/ resolve \/ suspend calls/i) as HTMLInputElement;
+    expect(callsCheckbox.checked).toBe(true);
   });
 
   it('calls savePermissions with correct payload when Save is clicked', async () => {
-    savePermissions.mockResolvedValue({ ...sampleUsers[1], permissions: { ...sampleUsers[1].permissions, badges_add: true } });
+    savePermissions.mockResolvedValue({ ...sampleUsers[1], permissions: { ...sampleUsers[1].permissions, readers_manage: true } });
     render(<PermissionsPanel />);
     await screen.findByText('john.doe');
     await userEvent.click(screen.getByText('john.doe'));
-    await screen.findByLabelText(/Add new badges/i);
-    await userEvent.click(screen.getByLabelText(/Add new badges/i));
+    await screen.findByLabelText(/Manage badge readers/i);
+    await userEvent.click(screen.getByLabelText(/Manage badge readers/i));
     await userEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
     await waitFor(() => {
-      expect(savePermissions).toHaveBeenCalledWith(3, expect.objectContaining({ badges_add: true }));
+      expect(savePermissions).toHaveBeenCalledWith(3, expect.objectContaining({ readers_manage: true }));
     });
   });
 

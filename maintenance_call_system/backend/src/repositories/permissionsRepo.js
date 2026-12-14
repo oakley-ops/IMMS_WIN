@@ -3,7 +3,6 @@
 
 // Defaults object when no row exists for a user.
 const defaultPerms = () => ({
-  badges_add: false,
   readers_manage: false,
   calls_manage: false,
   analytics_view: false,
@@ -21,7 +20,6 @@ const ROLE_DEFAULTS = {
 const mergeRoleDefaults = (role, stored) => {
   const rd = ROLE_DEFAULTS[role] || {};
   return {
-    badges_add: stored.badges_add || false,
     readers_manage: stored.readers_manage || false,
     calls_manage: stored.calls_manage || rd.calls_manage || false,
     analytics_view: stored.analytics_view || rd.analytics_view || false,
@@ -31,7 +29,7 @@ const mergeRoleDefaults = (role, stored) => {
 
 // For admin role: all permissions are effectively true.
 const adminPerms = () => ({
-  badges_add: true, readers_manage: true, calls_manage: true,
+  readers_manage: true, calls_manage: true,
   analytics_view: true, skilled_operator: true,
 });
 
@@ -41,7 +39,7 @@ const adminPerms = () => ({
  */
 const getPermissions = async (db, userId) => {
   const result = await db.query(
-    `SELECT badges_add, readers_manage, calls_manage, analytics_view,
+    `SELECT readers_manage, calls_manage, analytics_view,
             skilled_operator, updated_by, updated_at
        FROM mcs_user_permissions
       WHERE user_id = $1`,
@@ -52,16 +50,15 @@ const getPermissions = async (db, userId) => {
 
 /**
  * Upserts a full permission set for a user.
- * `permissions` must contain all 5 boolean keys.
+ * `permissions` must contain all 4 boolean keys.
  * Returns the saved row.
  */
 const upsertPermissions = async (db, userId, permissions, updatedBy) => {
   const result = await db.query(
     `INSERT INTO mcs_user_permissions
-       (user_id, badges_add, readers_manage, calls_manage, analytics_view, skilled_operator, updated_by, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+       (user_id, readers_manage, calls_manage, analytics_view, skilled_operator, updated_by, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, NOW())
      ON CONFLICT (user_id) DO UPDATE SET
-       badges_add       = EXCLUDED.badges_add,
        readers_manage   = EXCLUDED.readers_manage,
        calls_manage     = EXCLUDED.calls_manage,
        analytics_view   = EXCLUDED.analytics_view,
@@ -71,7 +68,6 @@ const upsertPermissions = async (db, userId, permissions, updatedBy) => {
      RETURNING *`,
     [
       userId,
-      permissions.badges_add,
       permissions.readers_manage,
       permissions.calls_manage,
       permissions.analytics_view,
@@ -92,7 +88,6 @@ const listUsersWithPermissions = async (db) => {
     `SELECT u.user_id,
             u.username,
             u.role,
-            COALESCE(p.badges_add,       false) AS badges_add,
             COALESCE(p.readers_manage,   false) AS readers_manage,
             COALESCE(p.calls_manage,     false) AS calls_manage,
             COALESCE(p.analytics_view,   false) AS analytics_view,

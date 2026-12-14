@@ -9,7 +9,7 @@ import { Search, Lock } from '@mui/icons-material';
 import permSvc, { UserPermissions, UserWithPermissions } from '../../services/permissionsService';
 import { MCS_ORANGE } from '../../theme';
 
-type PermKey = 'badges_add' | 'readers_manage' | 'calls_manage' | 'analytics_view' | 'skilled_operator';
+type PermKey = 'readers_manage' | 'calls_manage' | 'analytics_view' | 'skilled_operator';
 
 // Which keys each non-admin role gets automatically (cannot be unchecked).
 const ROLE_DEFAULTS: Record<string, Set<PermKey>> = {
@@ -17,10 +17,10 @@ const ROLE_DEFAULTS: Record<string, Set<PermKey>> = {
 };
 
 const PRESETS: Record<string, UserPermissions> = {
-  Supervisor:    { badges_add: true,  readers_manage: false, calls_manage: true,  analytics_view: true,  skilled_operator: false },
-  'Senior Tech': { badges_add: false, readers_manage: true,  calls_manage: true,  analytics_view: true,  skilled_operator: false },
-  Analyst:       { badges_add: false, readers_manage: false, calls_manage: false, analytics_view: true,  skilled_operator: false },
-  'Clear All':   { badges_add: false, readers_manage: false, calls_manage: false, analytics_view: false, skilled_operator: false },
+  Supervisor:    { readers_manage: false, calls_manage: true,  analytics_view: true,  skilled_operator: false },
+  'Senior Tech': { readers_manage: true,  calls_manage: true,  analytics_view: true,  skilled_operator: false },
+  Analyst:       { readers_manage: false, calls_manage: false, analytics_view: true,  skilled_operator: false },
+  'Clear All':   { readers_manage: false, calls_manage: false, analytics_view: false, skilled_operator: false },
 };
 
 interface PermGroup {
@@ -34,13 +34,6 @@ interface PermGroup {
 }
 
 const PERMISSION_GROUPS: PermGroup[] = [
-  {
-    label: 'BADGE MANAGEMENT',
-    items: [
-      { key: 'badges_add', label: 'Add new badges', description: 'Register new badge/operator pairs' },
-      { key: null, label: 'Edit / deactivate badges', description: 'Modify or suspend existing badges — Admin only', locked: true },
-    ],
-  },
   {
     label: 'READER MANAGEMENT',
     items: [

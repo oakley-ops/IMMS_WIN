@@ -108,7 +108,7 @@ PostgreSQL (shared)
 | Auth | JWT (Bearer token) — admin routes only. Kiosk and call board are public. |
 
 ### 2.3 Database Tables (MCS-owned)
-- `badge_registrations` — maps badge IDs to people and roles
+- `badge_registrations` — maps badge IDs to people and roles (now owned and written by IMMS; MCS reads it)
 - `badge_readers` — maps physical readers to machines
 - `maintenance_calls` — the core call records with all timing fields
 
@@ -130,8 +130,7 @@ Base URL: `http://<host>:4001/api/v1/maintenance-calls`
 - `GET /:id` — single call
 - `PUT /:id/resolve` — resolve with notes
 - `GET /stats/metrics` — aggregate KPIs
-- `GET|POST /admin/badges` — badge registry
-- `PUT /admin/badges/:id`
+- `GET /admin/badges` — badge list (read-only; badges are managed in IMMS)
 - `GET|POST /admin/readers` — reader registry
 - `PUT /admin/readers/:id`
 

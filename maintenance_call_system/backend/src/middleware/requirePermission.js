@@ -5,7 +5,6 @@ const { captureException } = require('../observability/sentry');
 
 // Keys that can be checked — validates at factory time to catch typos.
 const VALID_KEYS = new Set([
-  'badges_add',
   'readers_manage',
   'calls_manage',
   'analytics_view',
@@ -14,7 +13,7 @@ const VALID_KEYS = new Set([
 
 /**
  * Returns Express middleware that enforces a single MCS permission.
- * Usage: router.post('/admin/badges', auth, requirePermission('badges_add'), handler(...))
+ * Usage: router.post('/admin/readers', auth, requirePermission('readers_manage'), handler(...))
  *
  * Resolution order:
  *   1. admin role → always pass
@@ -42,7 +41,7 @@ const requirePermission = (key) => {
       // Check explicit grant in DB.
       // NOTE: req.user.id maps to users.user_id in the DB (JWT uses 'id' field name).
       const result = await db.query(
-        `SELECT badges_add, readers_manage, calls_manage, analytics_view, skilled_operator
+        `SELECT readers_manage, calls_manage, analytics_view, skilled_operator
            FROM mcs_user_permissions WHERE user_id = $1`,
         [user.id]
       );

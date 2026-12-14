@@ -3,18 +3,16 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 
-const { getBadges, getReaders, getMachines, registerBadge, updateBadge, registerReader, updateReader } = vi.hoisted(() => ({
+const { getBadges, getReaders, getMachines, registerReader, updateReader } = vi.hoisted(() => ({
   getBadges: vi.fn(),
   getReaders: vi.fn(),
   getMachines: vi.fn(),
-  registerBadge: vi.fn(),
-  updateBadge: vi.fn(),
   registerReader: vi.fn(),
   updateReader: vi.fn(),
 }));
 
 vi.mock('../services/maintenanceCallService', () => ({
-  default: { getBadges, getReaders, getMachines, registerBadge, updateBadge, registerReader, updateReader },
+  default: { getBadges, getReaders, getMachines, registerReader, updateReader },
 }));
 
 import BadgeAdmin from './BadgeAdmin';
@@ -49,6 +47,18 @@ describe('BadgeAdmin', () => {
     render(<BadgeAdmin />);
     expect(await screen.findByText('Alice Smith')).toBeInTheDocument();
     expect(screen.getByText('B001')).toBeInTheDocument();
+  });
+
+  it('the Badges tab is read-only and links to IMMS Technicians', async () => {
+    getBadges.mockResolvedValueOnce([
+      { badge_id: 'B001', person_name: 'Alice Smith', role: 'operator', technician_id: null, active: true },
+    ]);
+    render(<BadgeAdmin />);
+    expect(await screen.findByText('Alice Smith')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Register Badge/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Badges are managed in IMMS/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Technicians/i })).toHaveAttribute('href', 'http://localhost:3000/technicians');
   });
 
   it('station URL in Readers tab uses /station?reader= not /maintenance-call/station', async () => {

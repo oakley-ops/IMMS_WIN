@@ -187,7 +187,7 @@ Base: `http://<host>:4001/api/v1`
 | GET | `/maintenance-calls` | Call history with filters |
 | GET | `/maintenance-calls/:id` | Single call |
 | GET | `/maintenance-calls/stats/metrics` | KPI metrics |
-| GET / POST / PUT | `/maintenance-calls/admin/badges[/:id]` | Badge registry |
+| GET | `/maintenance-calls/admin/badges` | Badge list (read-only; badges are managed in IMMS) |
 | GET / POST / PUT | `/maintenance-calls/admin/readers[/:id]` | Reader registry |
 | GET | `/maintenance-calls/machines/list` | Machine dropdown |
 
