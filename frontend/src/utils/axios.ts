@@ -12,24 +12,37 @@ const axiosInstance = axios.create({
 // Check if we're in development mode
 const isDev = process.env.NODE_ENV === 'development';
 
+/**
+ * Adds the stored session token as the Authorization header, unless the request already
+ * carries one (for example a badge token sent on purpose for a single call).
+ */
+export function attachSessionToken<C extends { headers?: any }>(config: C): C {
+  const headers = config.headers;
+  if (headers) {
+    const alreadySet =
+      typeof headers.get === 'function'
+        ? Boolean(headers.get('Authorization'))
+        : Boolean(headers.Authorization || headers.authorization);
+    if (!alreadySet) {
+      const token = localStorage.getItem('token');
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    }
+  }
+
+  // Only log in development, and never log sensitive data
+  if (isDev) {
+    const { method, url } = config as { method?: string; url?: string };
+    console.log(`[API] ${method?.toUpperCase()} ${url}`);
+  }
+
+  return config;
+}
+
 // Add a request interceptor
 axiosInstance.interceptors.request.use(
-  (config) => {
-    // Get token from localStorage
-    const token = localStorage.getItem('token');
-
-    // If token exists, add to headers
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-
-    // Only log in development, and never log sensitive data
-    if (isDev) {
-      console.log(`[API] ${config.method?.toUpperCase()} ${config.url}`);
-    }
-
-    return config;
-  },
+  attachSessionToken,
   (error) => {
     if (isDev) {
       console.error('[API] Request error:', error.message);
