@@ -20,7 +20,7 @@ const {
 const loginLimiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW) * 60 * 1000 || 15 * 60 * 1000, // 15 minutes by default
   max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 5, // 5 login attempts per window
-  message: 'Too many login attempts, please try again later',
+  message: { message: 'Too many login attempts, please try again later' },
   standardHeaders: true,
   legacyHeaders: false,
   trustProxy: true // Enable trust proxy

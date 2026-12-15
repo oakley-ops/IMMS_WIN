@@ -132,7 +132,7 @@ const Login: React.FC = () => {
       const { token, user } = await login(username, password, rememberMe);
       finishLogin(token, user);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to login');
+      setError(err.response?.data?.message || err.message || 'Failed to login');
     }
   };
 

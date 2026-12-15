@@ -141,3 +141,28 @@ describe('Login with badge login', () => {
     });
   });
 });
+
+describe('Login password form refusals', () => {
+  it('shows the message of a rejected password login', async () => {
+    const login = jest.fn().mockRejectedValue(new Error('Techs sign in with their badge'));
+    mockUseAuth.mockReturnValue({
+      isAuthenticated: false,
+      loading: false,
+      user: null,
+      login,
+      badgeConfig: { enabled: false, idleMinutes: 3 },
+      badgeConfigLoaded: true,
+      loginWithBadge: jest.fn(),
+      clearBadgeError: jest.fn(),
+      badgeError: null,
+    });
+    renderLogin();
+    fireEvent.change(screen.getByLabelText(/Username/), { target: { value: 'tech' } });
+    fireEvent.change(screen.getByLabelText(/Password/), { target: { value: 'shared' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Login' }));
+    });
+    expect(login).toHaveBeenCalled();
+    expect(screen.getByText('Techs sign in with their badge')).toBeInTheDocument();
+  });
+});
