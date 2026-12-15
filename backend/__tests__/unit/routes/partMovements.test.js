@@ -163,5 +163,17 @@ describe('part movement routes', () => {
       expect(res.status).toBe(500);
       expect(res.body).toEqual({ error: 'Failed to return parts to inventory', details: 'boom' });
     });
+
+    test('requires a badge for tech returns only when BADGE_LOGIN_ENABLED is true', async () => {
+      const auth = `Bearer ${techToken()}`;
+      process.env.BADGE_LOGIN_ENABLED = 'true';
+      await request(app).post('/api/v1/parts/return').set('Authorization', auth).send({ part_id: 3, quantity: 2 });
+      expect(resolveCheckoutActor.mock.calls[0][2]).toMatchObject({
+        requireBadgeForTech: true, badgeRequiredMessage: 'Sign in with your badge to return parts',
+      });
+      delete process.env.BADGE_LOGIN_ENABLED;
+      await request(app).post('/api/v1/parts/return').set('Authorization', auth).send({ part_id: 3, quantity: 2 });
+      expect(resolveCheckoutActor.mock.calls[1][2]).toMatchObject({ requireBadgeForTech: false });
+    });
   });
 });

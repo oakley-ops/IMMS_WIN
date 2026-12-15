@@ -13,7 +13,11 @@ const ANONYMOUS = { userId: null, technicianId: null, badgeId: null };
 
 // Turns an Authorization header into who is checking out parts.
 // Missing header = anonymous (MCS path). Any present-but-bad header is 401.
-async function resolveCheckoutActor(db, authorizationHeader, { secret, requireBadgeForTech }) {
+async function resolveCheckoutActor(
+  db,
+  authorizationHeader,
+  { secret, requireBadgeForTech, badgeRequiredMessage = 'Swipe your badge to check out parts' },
+) {
   if (!authorizationHeader) return { ...ANONYMOUS };
 
   const match = /^Bearer (\S+)$/.exec(authorizationHeader);
@@ -36,7 +40,7 @@ async function resolveCheckoutActor(db, authorizationHeader, { secret, requireBa
   }
 
   if (claims.role === 'tech' && requireBadgeForTech) {
-    throw new CheckoutActorError(403, 'Swipe your badge to check out parts');
+    throw new CheckoutActorError(403, badgeRequiredMessage);
   }
   return { userId: String(claims.id), technicianId: null, badgeId: null };
 }

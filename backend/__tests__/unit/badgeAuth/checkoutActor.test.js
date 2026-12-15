@@ -37,3 +37,8 @@ test('admins and purchasing are never asked for a badge', async () => {
   await expect(resolveCheckoutActor({}, bearer({ id: 1, role: 'admin' }), opts)).resolves.toMatchObject({ userId: '1' });
   await expect(resolveCheckoutActor({}, bearer({ id: 4, role: 'purchasing' }), opts)).resolves.toMatchObject({ userId: '4' });
 });
+test("a refused tech password session gets the caller's message when one is given", async () => {
+  const err = await resolveCheckoutActor({}, bearer({ id: 9, role: 'tech' }),
+    { ...opts, badgeRequiredMessage: 'Sign in with your badge to return parts' }).catch((e) => e);
+  expect(err).toMatchObject({ status: 403, message: 'Sign in with your badge to return parts' });
+});

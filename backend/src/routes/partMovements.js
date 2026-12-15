@@ -19,10 +19,11 @@ const INVALID_REQUEST = 'Invalid request. Required fields: part_id, quantity (> 
 const isPositiveWhole = (v) =>
   (typeof v === 'number' || typeof v === 'string') && /^\d+$/.test(String(v)) && Number(v) > 0;
 
-const resolveActor = (req, requireBadgeForTech) =>
+const resolveActor = (req, requireBadgeForTech, badgeRequiredMessage) =>
   resolveCheckoutActor(pool, req.headers.authorization, {
     secret: process.env.JWT_SECRET,
     requireBadgeForTech,
+    badgeRequiredMessage,
   });
 
 // Maps expected service/actor errors to responses; returns false for anything else.
@@ -89,7 +90,7 @@ router.post('/return', authenticateToken, roleAuthorization(['admin', 'tech']), 
   }
 
   try {
-    const actor = await resolveActor(req, false);
+    const actor = await resolveActor(req, getBadgeConfig().enabled, 'Sign in with your badge to return parts');
     const { transaction, partName } = await recordReturn(pool, {
       partId: Number(part_id),
       quantity: Number(quantity),
