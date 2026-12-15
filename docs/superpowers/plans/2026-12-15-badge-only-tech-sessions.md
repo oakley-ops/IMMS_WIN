@@ -39,7 +39,7 @@ The UI mirrors them: a new permission makes Quantity read-only for techs, and Im
   - the existing checkout wording, "Swipe your badge to check out parts".
 - **New permission `CAN_EDIT_PART_QUANTITY`:** admin true, purchasing true, tech false, unknown roles false.
 - **Repo rules:**
-  - No Fiserv name in code, copy or commits.
+  - No company name or branding in code, copy or commits.
   - Stage explicit paths only.
   - Never stage `.claude/settings.local.json` or any `tsconfig.tsbuildinfo`.
   - No bare `git stash`.

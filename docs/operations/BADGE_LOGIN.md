@@ -10,9 +10,10 @@ and how to turn the feature off again.
   app bar.
 - **Every checkout is stamped.** Each checkout and return records the user, the
   technician and the badge. Parts Usage History shows the tech under **By**.
-- **Record Usage asks for a swipe.** In a session that signed in with the shared
-  password (no badge), Record Usage shows `Swipe your badge to check out`. Checkouts need
-  a swipe while badge login is on. Returns are never blocked. Admin and purchasing
+- **Checkouts and returns need a badge.** While badge login is on, techs sign in with a
+  badge, and both checkouts and returns need one. A page still open on the shared tech
+  password gets the swipe prompt at checkout (`Swipe your badge to check out`), or the
+  refusal `Sign in with your badge to return parts` on Return Parts. Admin and purchasing
   logins are not affected.
 - **Idle logout.** After `BADGE_IDLE_MINUTES` with no keyboard, mouse or touch input, the
   session ends. Key presses with Ctrl, Alt or Meta held (like the kiosk's Ctrl+R) don't
@@ -156,6 +157,7 @@ swipes), never 401, so a refused swipe does not log out a tech who is already si
 | `Techs sign in with their badge` | A tech account used the username and password form while badge login is on. Swipe the badge instead. |
 | `Swipe your badge to check out parts` | A shared-password tech session tried to check out while badge login is on. Swipe a badge first. |
 | `This badge is already assigned to <person_name>` | Enrollment refused: that number belongs to someone else. |
+| `Sign in with your badge to return parts` | A tech password session, such as a page left open from before badge login was turned on, tried Return Parts. Log out and swipe the badge. |
 | `Invalid or expired session` | Checkout was attempted with a token that is no longer valid. Sign in again. |
 
 A badge turned off while its tech is signed in shows no message: at the next page reload
@@ -245,8 +247,9 @@ It reports `UPDATE <n>`, where n should equal the number of `3 technician inacti
 
 While it is on, tech accounts can't sign in with a password. A computer already signed in
 with a tech password is signed out at its next page load. MCS sessions signed in with a
-tech password before turn-on keep working until they expire, because MCS doesn't re-check
-sessions with IMMS. Turning badge login off brings tech passwords back, so that is the
+tech password before turn-on keep working until they expire (up to `JWT_EXPIRES_IN`, 24 hours by default),
+because MCS doesn't re-check sessions with IMMS. To time the switch, turn it on at a
+shift change. Turning badge login off brings tech passwords back, so that is the
 fallback if the readers fail.
 
 Safe order for the first time: deploy with it off, work through "Before turning it on",
