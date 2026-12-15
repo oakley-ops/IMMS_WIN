@@ -49,8 +49,27 @@ describe('OperatorBadgesSection', () => {
     const list = await screen.findByRole('listbox');
     expect(within(list).queryByText('Gone Guy')).toBeNull();
     fireEvent.click(within(list).getByText('Sam Spare'));
+    // Sam Spare has no badge yet, so there is nothing to warn about
+    expect(within(dialog).queryByText(/Linking replaces/)).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Link' }));
     await waitFor(() => expect(api.setTechnicianBadge).toHaveBeenCalledWith(2, 'LOOSE-1234'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it('Link warns when the chosen tech already has an active badge, and still links', async () => {
+    api.setTechnicianBadge.mockResolvedValue({} as BadgeRow);
+    const onChanged = jest.fn();
+    render(<OperatorBadgesSection badges={badges} technicians={technicians} onChanged={onChanged} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Link' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByText(/Linking replaces/)).toBeNull();
+    fireEvent.mouseDown(within(dialog).getByLabelText('Technician'));
+    fireEvent.click(within(await screen.findByRole('listbox')).getByText('Linked Tech'));
+    expect(within(dialog).getByText("Linking replaces Linked Tech's current badge.")).toBeInTheDocument();
+    const link = within(dialog).getByRole('button', { name: 'Link' });
+    expect(link).toBeEnabled();
+    fireEvent.click(link);
+    await waitFor(() => expect(api.setTechnicianBadge).toHaveBeenCalledWith(1, 'LOOSE-1234'));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 

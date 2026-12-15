@@ -137,11 +137,16 @@ const EditNameDialog: React.FC<{ row: BadgeRow; onDone: () => void; onClose: () 
 
 const LinkDialog: React.FC<{
   row: BadgeRow;
+  badges: BadgeRow[];
   technicians: OperatorBadgesSectionProps['technicians'];
   onDone: () => void;
   onClose: () => void;
-}> = ({ row, technicians, onDone, onClose }) => {
+}> = ({ row, badges, technicians, onDone, onClose }) => {
   const [techId, setTechId] = useState('');
+  const chosen = technicians.find((t) => String(t.technician_id) === techId);
+  // Linking turns off the badge the tech already has, so say so before it happens
+  const replacing =
+    chosen && badges.some((b) => b.active && b.technician_id === chosen.technician_id) ? chosen : null;
   return (
     <FormDialog
       title={`Link badge ${row.badge_id}`}
@@ -162,6 +167,7 @@ const LinkDialog: React.FC<{
             </MenuItem>
           ))}
       </TextField>
+      {replacing && <Alert severity="warning">{`Linking replaces ${replacing.name}'s current badge.`}</Alert>}
     </FormDialog>
   );
 };
@@ -265,7 +271,7 @@ const OperatorBadgesSection: React.FC<OperatorBadgesSectionProps> = ({ badges, t
       {action?.kind === 'add' && <AddOperatorDialog onDone={onChanged} onClose={close} />}
       {action?.kind === 'edit' && <EditNameDialog row={action.row} onDone={onChanged} onClose={close} />}
       {action?.kind === 'link' && (
-        <LinkDialog row={action.row} technicians={technicians} onDone={onChanged} onClose={close} />
+        <LinkDialog row={action.row} badges={badges} technicians={technicians} onDone={onChanged} onClose={close} />
       )}
       {action?.kind === 'remove' && <RemoveUnlinkedDialog row={action.row} onDone={onChanged} onClose={close} />}
       {action?.kind === 'badge' && (
