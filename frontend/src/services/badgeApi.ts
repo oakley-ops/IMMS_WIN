@@ -67,6 +67,10 @@ export const badgeApi = {
   async removeOperator(badgeId: string): Promise<void> {
     await axiosInstance.delete(`/api/v1/badges/operators/${enc(badgeId)}`);
   },
+  /** Turns off a "Not linked" technician badge (one with no technician). */
+  async removeUnlinked(badgeId: string): Promise<void> {
+    await axiosInstance.delete(`/api/v1/badges/unlinked/${enc(badgeId)}`);
+  },
 };
 
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.length > 0;

@@ -10,6 +10,7 @@ jest.mock('../../../services/badgeApi', () => ({
     createOperator: jest.fn(),
     updateOperator: jest.fn(),
     removeOperator: jest.fn(),
+    removeUnlinked: jest.fn(),
   },
 }));
 
@@ -51,6 +52,46 @@ describe('OperatorBadgesSection', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Link' }));
     await waitFor(() => expect(api.setTechnicianBadge).toHaveBeenCalledWith(2, 'LOOSE-1234'));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it('a "Not linked" row offers Remove badge next to Link; operator rows do not', () => {
+    render(<OperatorBadgesSection badges={badges} technicians={technicians} onChanged={jest.fn()} />);
+    const loose = screen.getByText('LOOSE-1234').closest('tr') as HTMLElement;
+    expect(within(loose).getByRole('button', { name: 'Link' })).toBeInTheDocument();
+    expect(within(loose).getByRole('button', { name: 'Remove badge' })).toBeInTheDocument();
+    const operator = screen.getByText('OP-0001-XYZ').closest('tr') as HTMLElement;
+    expect(within(operator).queryByRole('button', { name: 'Remove badge' })).toBeNull();
+    expect(within(operator).getByRole('button', { name: 'Update badge' })).toBeInTheDocument();
+  });
+
+  it('Remove badge on a "Not linked" row asks first, then turns it off and refreshes the list', async () => {
+    api.removeUnlinked.mockResolvedValue(undefined);
+    const onChanged = jest.fn();
+    render(<OperatorBadgesSection badges={badges} technicians={technicians} onChanged={onChanged} />);
+    const loose = screen.getByText('LOOSE-1234').closest('tr') as HTMLElement;
+    fireEvent.click(within(loose).getByRole('button', { name: 'Remove badge' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText('Turn off this badge? It stops working at the IMMS login and at MCS stations.')
+    ).toBeInTheDocument();
+    expect(api.removeUnlinked).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }));
+    await waitFor(() => expect(api.removeUnlinked).toHaveBeenCalledWith('LOOSE-1234'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.removeOperator).not.toHaveBeenCalled();
+  });
+
+  it('cancelling the Remove badge confirm leaves the badge on', async () => {
+    const onChanged = jest.fn();
+    render(<OperatorBadgesSection badges={badges} technicians={technicians} onChanged={onChanged} />);
+    const loose = screen.getByText('LOOSE-1234').closest('tr') as HTMLElement;
+    fireEvent.click(within(loose).getByRole('button', { name: 'Remove badge' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.removeUnlinked).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
   });
 
   it('Add operator badge creates an operator with a trimmed number', async () => {

@@ -161,6 +161,17 @@ async function removeOperatorBadge(pool, badgeId) {
   return { turnedOff: result.rowCount };
 }
 
+// Turns off a "Not linked" badge: role technician, no technician_id. A badge linked to a
+// technician never matches (it is removed from that tech's row instead), so a miss reports
+// zero, like the other removals.
+async function removeUnlinkedTechnicianBadge(pool, badgeId) {
+  const result = await pool.query(
+    "UPDATE badge_registrations SET active = false, updated_at = NOW() WHERE badge_id = $1 AND role = 'technician' AND technician_id IS NULL AND active",
+    [badgeId]
+  );
+  return { turnedOff: result.rowCount };
+}
+
 async function syncTechnicianBadges(client, { technicianId, name, active }) {
   await client.query(
     'UPDATE badge_registrations SET person_name = $2, active = (active AND $3), updated_at = NOW() WHERE technician_id = $1',
@@ -176,5 +187,6 @@ module.exports = {
   createOperatorBadge,
   updateOperatorBadge,
   removeOperatorBadge,
+  removeUnlinkedTechnicianBadge,
   syncTechnicianBadges,
 };

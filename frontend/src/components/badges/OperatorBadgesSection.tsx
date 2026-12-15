@@ -34,6 +34,7 @@ type Action =
   | { kind: 'edit'; row: BadgeRow }
   | { kind: 'badge'; row: BadgeRow }
   | { kind: 'link'; row: BadgeRow }
+  | { kind: 'remove'; row: BadgeRow }
   | null;
 
 const mono = { fontFamily: 'monospace' } as const;
@@ -165,6 +166,26 @@ const LinkDialog: React.FC<{
   );
 };
 
+// A "Not linked" badge still works at MCS stations, so a lost one must be turned off here.
+const RemoveUnlinkedDialog: React.FC<{ row: BadgeRow; onDone: () => void; onClose: () => void }> = ({
+  row,
+  onDone,
+  onClose,
+}) => (
+  <FormDialog
+    title={`Remove badge — ${row.person_name}`}
+    confirmLabel="Turn off"
+    canConfirm
+    onClose={onClose}
+    onConfirm={async () => {
+      await badgeApi.removeUnlinked(row.badge_id);
+      onDone();
+    }}
+  >
+    <Typography>Turn off this badge? It stops working at the IMMS login and at MCS stations.</Typography>
+  </FormDialog>
+);
+
 const OperatorBadgesSection: React.FC<OperatorBadgesSectionProps> = ({ badges, technicians, onChanged }) => {
   const [action, setAction] = useState<Action>(null);
 
@@ -214,9 +235,14 @@ const OperatorBadgesSection: React.FC<OperatorBadgesSectionProps> = ({ badges, t
                     <TableCell sx={mono}>{row.badge_id}</TableCell>
                     <TableCell align="center">
                       {unlinked ? (
-                        <Button size="small" onClick={() => setAction({ kind: 'link', row })}>
-                          Link
-                        </Button>
+                        <>
+                          <Button size="small" onClick={() => setAction({ kind: 'link', row })}>
+                            Link
+                          </Button>
+                          <Button size="small" color="error" onClick={() => setAction({ kind: 'remove', row })}>
+                            Remove badge
+                          </Button>
+                        </>
                       ) : (
                         <>
                           <Button size="small" onClick={() => setAction({ kind: 'edit', row })}>
@@ -241,6 +267,7 @@ const OperatorBadgesSection: React.FC<OperatorBadgesSectionProps> = ({ badges, t
       {action?.kind === 'link' && (
         <LinkDialog row={action.row} technicians={technicians} onDone={onChanged} onClose={close} />
       )}
+      {action?.kind === 'remove' && <RemoveUnlinkedDialog row={action.row} onDone={onChanged} onClose={close} />}
       {action?.kind === 'badge' && (
         <BadgeScanDialog
           open

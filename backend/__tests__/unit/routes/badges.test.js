@@ -9,6 +9,7 @@ jest.mock('../../../src/services/badges/badgeAdminService', () => ({
   createOperatorBadge: jest.fn(),
   updateOperatorBadge: jest.fn(),
   removeOperatorBadge: jest.fn(),
+  removeUnlinkedTechnicianBadge: jest.fn(),
 }));
 
 const express = require('express');
@@ -118,6 +119,29 @@ describe('badge admin routes', () => {
     svc.removeOperatorBadge.mockResolvedValue({ turnedOff: 0 });
     const res = await request(app).delete('/api/v1/badges/operators/OP-1').set(auth());
     expect(res.body).toEqual({ turnedOff: 0 });
+  });
+
+  test('DELETE /unlinked/:badgeId turns a "Not linked" badge off', async () => {
+    svc.removeUnlinkedTechnicianBadge.mockResolvedValue({ turnedOff: 1 });
+    const res = await request(app).delete('/api/v1/badges/unlinked/LOOSE-1234').set(auth());
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ turnedOff: 1 });
+    expect(svc.removeUnlinkedTechnicianBadge).toHaveBeenCalledWith(expect.anything(), 'LOOSE-1234');
+    expect(svc.removeOperatorBadge).not.toHaveBeenCalled();
+  });
+
+  test('DELETE /unlinked/:badgeId passes a miss (a linked badge) through as turnedOff 0', async () => {
+    svc.removeUnlinkedTechnicianBadge.mockResolvedValue({ turnedOff: 0 });
+    const res = await request(app).delete('/api/v1/badges/unlinked/LINKED-999').set(auth());
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ turnedOff: 0 });
+  });
+
+  test('DELETE /unlinked/:badgeId is admin only', async () => {
+    asRole('tech');
+    const res = await request(app).delete('/api/v1/badges/unlinked/LOOSE-1234').set(auth());
+    expect(res.status).toBe(403);
+    expect(svc.removeUnlinkedTechnicianBadge).not.toHaveBeenCalled();
   });
 
   test('unexpected failures are a generic 500', async () => {

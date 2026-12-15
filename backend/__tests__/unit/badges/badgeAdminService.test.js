@@ -194,6 +194,32 @@ describe('operator badges', () => {
     const { pool, calls } = makeDb({ rowCount: 1 });
     await expect(svc.removeOperatorBadge(pool, 'OP-4')).resolves.toEqual({ turnedOff: 1 });
     expect(calls[0].sql).toMatch(/role = 'operator' AND active/);
+    // Unchanged by the "Not linked" removal: still operator rows only
+    expect(calls[0].sql).toBe(
+      "UPDATE badge_registrations SET active = false, updated_at = NOW() WHERE badge_id = $1 AND role = 'operator' AND active"
+    );
+    expect(calls[0].params).toEqual(['OP-4']);
+  });
+});
+
+describe('"Not linked" technician badges', () => {
+  const UNLINKED_ONLY = /WHERE badge_id = \$1 AND role = 'technician' AND technician_id IS NULL AND active$/;
+
+  test('an unlinked technician badge is turned off, not deleted', async () => {
+    const { pool, calls } = makeDb({ rowCount: 1 });
+    await expect(svc.removeUnlinkedTechnicianBadge(pool, 'LOOSE-1')).resolves.toEqual({ turnedOff: 1 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].sql).toMatch(/^UPDATE badge_registrations SET active = false, updated_at = NOW\(\) WHERE/);
+    expect(calls[0].sql).toMatch(UNLINKED_ONLY);
+    expect(calls[0].params).toEqual(['LOOSE-1']);
+  });
+
+  test('a badge linked to a technician is never touched: like the other removals, a miss reports zero', async () => {
+    // The statement only matches technician badges with no technician_id, so for a
+    // linked badge the database updates nothing and the removal reports { turnedOff: 0 }.
+    const { pool, calls } = makeDb({ rowCount: 0 });
+    await expect(svc.removeUnlinkedTechnicianBadge(pool, 'LINKED-1')).resolves.toEqual({ turnedOff: 0 });
+    expect(calls[0].sql).toMatch(UNLINKED_ONLY);
   });
 });
 
@@ -230,6 +256,7 @@ test('never edits a badge number, deletes a badge row, or touches past transacti
   await svc.updateOperatorBadge(pool, 'OP-4', { badgeId: 'OP-5', personName: 'B' });
   await svc.updateOperatorBadge(pool, 'OP-4', { personName: 'C' });
   await svc.removeOperatorBadge(pool, 'OP-4');
+  await svc.removeUnlinkedTechnicianBadge(pool, 'LOOSE-1');
   await svc.syncTechnicianBadges(client, { technicianId: 7, name: 'J', active: true });
   expect(calls.length).toBeGreaterThan(20);
   const bad = calls.filter((c) => /SET\s+badge_id|DELETE\s+FROM\s+badge_registrations|UPDATE\s+transactions/i.test(c.sql));

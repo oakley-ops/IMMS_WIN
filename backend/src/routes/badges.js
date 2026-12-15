@@ -94,4 +94,11 @@ router.delete('/operators/:badgeId', handle(async (req, res) => {
   res.json(await badgeAdmin.removeOperatorBadge(pool, current));
 }));
 
+// "Not linked" technician badges (no technician_id) can be turned off from their row.
+router.delete('/unlinked/:badgeId', handle(async (req, res) => {
+  const current = normalizeBadgeId(req.params.badgeId);
+  if (!current) return res.status(404).json({ error: 'Badge not found' });
+  res.json(await badgeAdmin.removeUnlinkedTechnicianBadge(pool, current));
+}));
+
 module.exports = router;
