@@ -608,7 +608,9 @@ router.put('/:id', authenticateToken, async (req, res) => {
       notes,
       status || 'active',
       effectiveVendorId,
-      id
+      id,
+      // Techs change stock only through Check Out and Return Parts; doing it in the UPDATE also stops a stale form undoing a checkout.
+      req.user?.role === 'tech'
     ];
     console.log('Update query values:', updateValues);
     
@@ -617,7 +619,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
         name = $1,
         description = $2,
         manufacturer_part_number = $3,
-        quantity = $4,
+        quantity = CASE WHEN $13 THEN quantity ELSE $4 END,
         minimum_quantity = $5,
         supplier = $6,
         unit_cost = $7,
