@@ -18,7 +18,7 @@ The UI mirrors them: a new permission makes Quantity read-only for techs, and Im
 - Backend: Express 4, pg, jsonwebtoken and bcrypt, tested with Jest and supertest.
 - Frontend: React 18, TypeScript and MUI v5, tested with Jest and Testing Library.
 
-**Spec:** `docs/superpowers/specs/2026-12-15-badge-only-tech-sessions-design.md`. It builds on `docs/superpowers/specs/2026-12-14-badge-login-parts-checkout-design.md`.
+**Spec:** `docs/superpowers/specs/2026-12-15-badge-only-tech-sessions-design.md`. It builds on `docs/superpowers/specs/2026-12-14-badge-login-parts-checkout-design.md`. Task 6 implements `docs/superpowers/specs/2026-12-15-badge-session-header-name-design.md`, which the user approved after the other tasks were planned.
 
 ## Global Constraints
 
@@ -68,6 +68,7 @@ The UI mirrors them: a new permission makes Quantity read-only for techs, and Im
 3. **Stale forms.** A tech saving Edit Part from a stale form, after someone checked that part out, must not overwrite the current quantity. The UPDATE keeps the stored value for techs. Pinned in Task 3.
 4. **Badge sessions are techs.** A badge session's token has role `'tech'`, so it gets the same quantity rule. Pinned in Task 3.
 5. **Admin import still works.** The admin's Import keeps working with the sign-in the app already sends. Pinned in Task 4.
+6. **Long names on narrow screens.** A long tech name on a phone-width screen is cut short with "…" and never covers the log-out button. jsdom has no layout, so Task 6 pins the structure and this is checked by eye on CAT.
 
 ---
 
@@ -422,3 +423,89 @@ test('an admin editing a part can change the quantity', async () => {
   - Import, and the transactions API that no screen uses, need an admin sign-in.
   - These rules apply whether badge login is on or off.
 - [ ] **Step 6: Commit.** Stage the five code and test files and `docs/operations/BADGE_LOGIN.md`. Message: `feat(parts): quantity is read-only for techs and Import is for admins`.
+
+### Task 6: The tech's name across the header
+
+Implements `docs/superpowers/specs/2026-12-15-badge-session-header-name-design.md`. It shares no files with Tasks 4 and 5.
+
+**Files:**
+- Modify: `frontend/src/components/Navigation.tsx` (the top bar, near lines 177-220)
+- Test: `frontend/src/components/__tests__/Navigation.test.tsx`
+
+**Interfaces:**
+- Consumes: `useAuth().user`. A badge session has `auth: 'badge'` and `technician_name`. The component already has `isMobile = useMediaQuery(theme.breakpoints.down('md'))`.
+
+- [ ] **Step 1: Write the failing tests.** Add them to `Navigation.test.tsx`, reusing its `mockUseAuth`, `adminAuthContext` and `renderNav`:
+
+```tsx
+const badgeAuthContext = (technician_name = 'Jane Smith') => ({
+  ...adminAuthContext,
+  user: { id: 4, username: 'tech', role: 'tech', auth: 'badge', technician_id: 7, technician_name, badge_id: 'B-1' },
+  userRole: 'tech',
+  loginWithBadge: jest.fn(),
+  endBadgeSession: jest.fn(),
+});
+
+// jsdom has no matchMedia. MUI's useMediaQuery reads it, so answering every query with a match simulates a narrow screen.
+const asNarrowScreen = () => {
+  window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+    matches: true, media: query, onchange: null,
+    addListener: jest.fn(), removeListener: jest.fn(),
+    addEventListener: jest.fn(), removeEventListener: jest.fn(), dispatchEvent: jest.fn(),
+  }));
+};
+
+describe('top bar during a badge session', () => {
+  const realMatchMedia = window.matchMedia;
+  afterEach(() => { window.matchMedia = realMatchMedia; });
+
+  test('shows the tech name on its own, after "Checking out as"', () => {
+    mockUseAuth.mockReturnValue(badgeAuthContext());
+    renderNav();
+    expect(screen.getByText('Checking out as')).toBeInTheDocument();
+    expect(screen.getByText('Jane Smith')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Not you? Log out' })).toBeInTheDocument();
+  });
+
+  test('keeps the name and the log-out button on a narrow screen', () => {
+    asNarrowScreen();
+    mockUseAuth.mockReturnValue(badgeAuthContext());
+    renderNav();
+    expect(screen.getByText('Jane Smith')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Not you? Log out' })).toBeInTheDocument();
+  });
+
+  test('shows the next tech name once a swipe switches the session', () => {
+    mockUseAuth.mockReturnValue(badgeAuthContext('Jane Smith'));
+    const { rerender } = renderNav();
+    mockUseAuth.mockReturnValue(badgeAuthContext('Ben Ortiz'));
+    rerender(<BrowserRouter><Navigation><div>content</div></Navigation></BrowserRouter>);
+    expect(screen.getByText('Ben Ortiz')).toBeInTheDocument();
+    expect(screen.queryByText('Jane Smith')).not.toBeInTheDocument();
+  });
+});
+
+test('an admin top bar has no "Checking out as" and keeps Sign Out', () => {
+  renderNav();
+  expect(screen.queryByText('Checking out as')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Sign Out' })).toBeInTheDocument();
+});
+```
+
+- [ ] **Step 2: Run the tests and confirm they fail.** Use the frontend one-file command. Expected: the three badge-session tests FAIL, because today the name is part of a single "Checking out as Jane Smith" text. The admin test passes.
+- [ ] **Step 3: Build the header.**
+  - Only badge sessions change. Admin, purchasing and tech password sessions render exactly as today.
+  - **Layout:** in a badge session the bar has three groups.
+    - Left: the menu button on narrow screens, the orange IMMS icon, and the "IMMS" word, which is hidden on narrow screens.
+    - Centre: the name.
+    - Right: the demo controls and log-out.
+    - Give the left and right groups equal flex (`flex: '1 1 0'`) and the centre `minWidth: 0`. The name is then truly centred, and a long name truncates with an ellipsis (`noWrap`) instead of overlapping a button. Don't centre it with absolute positioning.
+  - **Centre content:**
+    - an orange badge icon from `@mui/icons-material`, imported under a name that doesn't clash with MUI's `Badge` component;
+    - "Checking out as", small and grey;
+    - the name, `user.technician_name`, bold and white at about 1.25rem.
+    - The label and the name are separate elements.
+  - **Log-out:** on narrow screens (`isMobile`) it is an `IconButton` with `aria-label="Not you? Log out"`, inside a `Tooltip` with the same text. On wider screens it stays the current text button.
+  - **Height:** the bar keeps its 56px height.
+- [ ] **Step 4: Run the tests and confirm they pass.** Run the file, then the frontend suite and `npx tsc --noEmit`. The only failure should be the known `PartsList Component › handles search functionality`.
+- [ ] **Step 5: Commit.** Stage the two files. Message: `feat(nav): the signed-in tech's name sits across the header`.
