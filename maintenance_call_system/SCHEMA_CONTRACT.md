@@ -55,8 +55,10 @@ the contract:
 ### `badge_registrations` (IMMS writes it; MCS only reads it)
 
 Badges are registered, edited and turned off in IMMS (Technicians page). MCS
-resolves swipes at machine stations against it and lists it read-only.
-`maintenance_calls` keeps its foreign keys to `badge_id`.
+resolves swipes at machine stations against it and lists it read-only, to
+admins only. `maintenance_calls` keeps its foreign keys to `badge_id`, but MCS
+strips the badge numbers (`operator_badge_id`, `technician_badge_id`) from call
+data it sends: a badge number signs in to IMMS as that tech.
 
 | Column | Type | Used for |
 |---|---|---|

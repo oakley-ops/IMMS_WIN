@@ -130,16 +130,20 @@ Base URL: `http://<host>:4001/api/v1/maintenance-calls`
 - `GET /:id` — single call
 - `PUT /:id/resolve` — resolve with notes
 - `GET /stats/metrics` — aggregate KPIs
-- `GET /admin/badges` — badge list (read-only; badges are managed in IMMS)
+- `GET /admin/badges` — badge list, `admin` role only (read-only; badges are managed in IMMS)
 - `GET|POST /admin/readers` — reader registry
 - `PUT /admin/readers/:id`
 
 ### 2.5 Socket.io Events
 | Event | Direction | Payload |
 |-------|-----------|---------|
-| `maintenance_call_created` | Server → all clients | Full call object |
-| `maintenance_call_updated` | Server → all clients | Full call object |
-| `maintenance_call_resolved` | Server → all clients | Full call object |
+| `maintenance_call_created` | Server → all clients | Call object, minus badge numbers |
+| `maintenance_call_updated` | Server → all clients | Call object, minus badge numbers |
+| `maintenance_call_resolved` | Server → all clients | Call object, minus badge numbers |
+
+No call payload (socket event or HTTP response) carries `operator_badge_id`,
+`technician_badge_id` or a nested `badge_id`: a badge number signs in to IMMS as
+that tech.
 
 ### 2.6 Badge Reader Integration
 - **Type:** USB HID (keyboard emulator) — reader types badge ID as keystrokes

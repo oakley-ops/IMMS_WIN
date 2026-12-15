@@ -63,7 +63,7 @@ MCS reads these IMMS-owned tables directly (read-only):
 |---|---|
 | `machines` | board tiles, call display, `cost_per_hour` → downtime $, dropdowns |
 | `technicians` | badge list display |
-| `badge_registrations` | swipe lookup at stations, read-only badge list (`badge_id`, `person_name`, `role`, `technician_id`, `active`) |
+| `badge_registrations` | swipe lookup at stations, read-only admin-only badge list (`badge_id`, `person_name`, `role`, `technician_id`, `active`) |
 | `parts` | kiosk parts autocomplete (`/maintenance-calls/parts/search`) |
 | `pm_sessions` | board tile `pm` status (in-progress PM sessions) |
 | `users` | JWT claims / MCS permissions join |
@@ -91,7 +91,8 @@ lockstep. MCS layers its own per-user permissions on top
 
 MCS clients connect **only** to :4001. Events: `maintenance_call_created`,
 `maintenance_call_updated`, `maintenance_call_resolved`,
-`call_board_layout_updated`. Payload = full call object; clients respond by
+`call_board_layout_updated`. Payload = the call object minus its badge
+numbers (§3.1); clients respond by
 refetching (`/board-status` or the station's call), with polling fallback
 (30s board, 10s station/history list).
 
@@ -130,7 +131,7 @@ MCS board only via the 30s poll. Acceptable today; an event would tighten it.
 | GET | `/maintenance-calls/:id` | — |
 | GET | `/maintenance-calls/stats/metrics` | — (8 parallel aggregate queries on the enriched view) |
 | GET | `/maintenance-calls/stats/parts-metrics` | — |
-| GET | `/maintenance-calls/admin/badges` | — (read-only; badges are written by IMMS) |
+| GET | `/maintenance-calls/admin/badges` | `admin` role only, 403 otherwise (read-only; badges are written by IMMS) |
 | GET/POST/PUT | `/maintenance-calls/admin/readers[/:id]` | `readers_manage` |
 | GET | `/maintenance-calls/machines/list` | — (active machines dropdown) |
 | GET | `/analytics/pdf` | `analytics_view` (pdfmake report from the same metrics) |
@@ -140,22 +141,31 @@ MCS board only via the 30s poll. Acceptable today; an event would tighten it.
 Error envelope: `{ error, message, details? }` with stable codes; success
 responses are raw resources. Zod schemas in `backend/src/schemas/`.
 
+Badge numbers are credentials (one signs in to IMMS as that tech), so MCS strips
+`operator_badge_id`, `technician_badge_id` and any nested `badge_id` from call
+payloads in HTTP responses and socket events
+(`maintenance_call_system/backend/src/lib/stripBadgeNumbers.js`).
+
 ### 3.2 IMMS API (`http://<host>:4000/api/v1`)
 
 Mounted in `backend/index.js`: `auth`, `parts`, `machines`, `dashboard`,
 `vendors`, `purchase-orders`, `email`, `projects`, `equipment`,
 `technicians`, `contacts`, `transactions`, `analytics`, `milestones`,
 `tasks`, `work-orders`, `dies`, `die-sharpening`, `die-documents`, `demo`,
-plus `search` (smart search) and `pm`. (The legacy duplicate
-`maintenance-calls` mount from §4.1 has been removed.)
+plus `search` (smart search), `pm` and `badges` (badge admin, `admin` only),
+which `backend/src/app.js` mounts. The `auth` router also serves badge login:
+`GET /auth/badge-config` (public: `{ enabled, idleMinutes }`) and
+`POST /auth/badge-login` (see `docs/operations/BADGE_LOGIN.md`). (The legacy
+duplicate `maintenance-calls` mount from §4.1 has been removed.)
 
-One route is mounted directly in `backend/src/app.js`, ahead of the parts
+One route file is mounted directly in `backend/src/app.js`, ahead of the parts
 router: `backend/src/routes/partMovements.js`, backed by
 `backend/src/services/inventory/partMovements.js`:
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | POST | `/api/v1/parts/usage` | `{ part_id, quantity, reason?, work_order_number? }` | Transactional decrement + `transactions` insert. One DB transaction on one client: lock the part row (`SELECT … FOR UPDATE`), check stock, decrement, insert the `transactions` row stamped with `user_id` / `technician_id` / `badge_id`, commit. A request with no Authorization header still works (MCS sends none). Public by design (no `machine_id`). **Now also called by MCS** — see §4.2 — so treat its request/response shape as a cross-app contract, not an internal implementation detail. |
+| POST | `/api/v1/parts/return` | `{ part_id, quantity, reason?, original_transaction_id?, work_order_number? }` | Puts stock back. Requires a JWT with the `admin` or `tech` role; a badge swipe is never required. Same one-transaction pattern as `/usage`, but increments the part and inserts a `return` row, stamped the same way. Not called by MCS. |
 
 Historically MCS never called the IMMS API — the only surface it depended
 on was the **login page** (`/login?returnTo=`) and the shared DB tables
@@ -206,7 +216,10 @@ checks stock, decrements, inserts the `transactions` row stamped with
 `user_id` / `technician_id` / `badge_id`, and commits, so decrement logic and
 validation stay owned by IMMS. The contract MCS relies on is unchanged: `res.ok`,
 `body.error`, and the 400 `{ error, available, requested }`. (The earlier copy
-in `backend/index.js` was deleted.)
+in `backend/index.js` was deleted.) The same route file also serves
+`POST /api/v1/parts/return` (JWT required, `admin` or `tech` role), which puts
+stock back in the same kind of transaction and inserts a `return` row; MCS
+does not call it (§3.2).
 
 Because MCS and IMMS never share a DB transaction, each part's decrement
 succeeds or fails independently of the call-parts log (3s timeout via

@@ -187,7 +187,7 @@ Base: `http://<host>:4001/api/v1`
 | GET | `/maintenance-calls` | Call history with filters |
 | GET | `/maintenance-calls/:id` | Single call |
 | GET | `/maintenance-calls/stats/metrics` | KPI metrics |
-| GET | `/maintenance-calls/admin/badges` | Badge list (read-only; badges are managed in IMMS) |
+| GET | `/maintenance-calls/admin/badges` | Badge list, `admin` role only (403 otherwise). Read-only; badges are managed in IMMS |
 | GET / POST / PUT | `/maintenance-calls/admin/readers[/:id]` | Reader registry |
 | GET | `/maintenance-calls/machines/list` | Machine dropdown |
 
@@ -195,9 +195,14 @@ Base: `http://<host>:4001/api/v1`
 
 | Event | Payload | Emitted when |
 |-------|---------|--------------|
-| `maintenance_call_created` | full call object | Operator creates a call |
-| `maintenance_call_updated` | full call object | Technician acknowledges / suspends / resumes |
-| `maintenance_call_resolved` | full call object | Call is resolved |
+| `maintenance_call_created` | call object, minus badge numbers | Operator creates a call |
+| `maintenance_call_updated` | call object, minus badge numbers | Technician acknowledges / suspends / resumes |
+| `maintenance_call_resolved` | call object, minus badge numbers | Call is resolved |
+
+Badge numbers are credentials (one signs in to IMMS as that tech), so no call
+payload carries them: `src/lib/stripBadgeNumbers.js` removes `operator_badge_id`,
+`technician_badge_id` and any nested `badge_id` from call data in HTTP responses
+and socket events. Names, ids and status are unchanged.
 
 ---
 
