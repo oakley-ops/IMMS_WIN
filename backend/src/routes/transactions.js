@@ -1,6 +1,8 @@
 ﻿const express = require('express');
 const router = express.Router();
 const { pool } = require('../../db');
+const { authenticateToken } = require('../../middleware/auth');
+const roleAuthorization = require('../middleware/roleMiddleware');
 const {
   PERFORMED_BY_COLUMNS,
   PERFORMED_BY_JOINS,
@@ -75,7 +77,7 @@ router.get('/', async (req, res) => {
 });
 
 // Create a new transaction
-router.post('/', async (req, res) => {
+router.post('/', authenticateToken, roleAuthorization(['admin']), async (req, res) => {
   const { part_id, machine_id, quantity, transaction_type: type } = req.body;
 
   try {

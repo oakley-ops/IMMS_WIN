@@ -760,7 +760,7 @@ router.post('/', async (req, res) => {
 });
 
 // Bulk import parts
-router.post('/bulk', async (req, res) => {
+router.post('/bulk', authenticateToken, roleAuthorization(ROLES.MODIFY_PARTS), async (req, res) => {
   let client = null;
   try {
     console.log('Starting bulk import...');

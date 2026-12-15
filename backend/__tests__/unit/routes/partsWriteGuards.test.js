@@ -13,7 +13,7 @@ jest.mock('../../../src/services/search/searchService', () => ({ rankPartIds: je
 const express = require('express');
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
-const { executeWithRetry } = require('../../../db');
+const { executeWithRetry, pool } = require('../../../db');
 
 const app = express();
 app.use(express.json());
@@ -51,6 +51,25 @@ describe('parts write guards', () => {
       const [, params] = updateCall();
       expect(params[3]).toBe(999);
       expect(params[12]).toBe(false);
+    });
+  });
+
+  describe('POST /bulk (Import)', () => {
+    test('refuses a request with no sign-in', async () => {
+      const res = await request(app).post('/api/v1/parts/bulk').send([{ name: 'Seal', quantity: 0 }]);
+      expect(res.status).toBe(401);
+      expect(pool.connect).not.toHaveBeenCalled();
+    });
+    test('refuses a tech', async () => {
+      const res = await request(app).post('/api/v1/parts/bulk')
+        .set('Authorization', `Bearer ${tokenFor('tech')}`).send([{ name: 'Seal', quantity: 0 }]);
+      expect(res.status).toBe(403);
+      expect(pool.connect).not.toHaveBeenCalled();
+    });
+    test('lets an admin through to the import', async () => {
+      const res = await request(app).post('/api/v1/parts/bulk').set('Authorization', `Bearer ${tokenFor('admin')}`).send({});
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'Request body must be an array of parts' });
     });
   });
 });
