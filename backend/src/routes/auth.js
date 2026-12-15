@@ -118,12 +118,15 @@ router.post('/login', sanitizeBody, loginLimiter, async (req, res) => {
   }
 });
 
-// Badge swipes are legitimate bursts, so they get their own, looser limiter
+// Badge swipes are legitimate bursts, so they get their own, looser limiter.
+// It counts per connection address, not req.ip: browsers call the API directly, and with
+// `trust proxy` on, req.ip comes from X-Forwarded-For, which a client can forge for a fresh count.
 const badgeLoginLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: (req) => req.socket.remoteAddress,
   message: { message: 'Too many badge swipes — wait a minute and try again' }
 });
 
