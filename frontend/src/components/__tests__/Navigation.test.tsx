@@ -121,6 +121,9 @@ describe('top bar during a badge session', () => {
     renderNav();
     expect(screen.getByText('Jane Smith')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Not you? Log out' })).toBeInTheDocument();
+    // The narrow layout ran: icon-only log-out (no visible label) and the caption stacked above the name
+    expect(screen.queryByText('Not you? Log out')).not.toBeInTheDocument();
+    expect(getComputedStyle(screen.getByText('Checking out as').parentElement as HTMLElement).flexDirection).toBe('column');
   });
 
   test('shows the next tech name once a swipe switches the session', () => {

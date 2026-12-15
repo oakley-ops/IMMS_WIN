@@ -185,7 +185,7 @@ const Navigation: React.FC<NavigationProps> = ({ children }) => {
         >
           <Toolbar variant="dense" sx={{ minHeight: APPBAR_HEIGHT }}>
             {/* Left and right groups share equal flex in a badge session, so the name between them is truly centred. */}
-            <Box sx={{ display: 'flex', alignItems: 'center', ...(isBadgeSession && { flex: '1 1 0', minWidth: 0 }) }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', ...(isBadgeSession && { flex: '1 1 0' }) }}>
               {isMobile && (
                 <IconButton
                   color="inherit"
@@ -210,12 +210,22 @@ const Navigation: React.FC<NavigationProps> = ({ children }) => {
             {isBadgeSession ? (
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0, px: 1 }}>
                 <BadgeIcon sx={{ color: PRIMARY_ORANGE, mr: 1, flexShrink: 0 }} />
-                <Typography variant="caption" sx={{ color: 'grey.400', mr: 1, flexShrink: 0 }}>
-                  Checking out as
-                </Typography>
-                <Typography noWrap sx={{ color: 'common.white', fontWeight: 'bold', fontSize: '1.25rem', minWidth: 0 }}>
-                  {user?.technician_name}
-                </Typography>
+                {/* Narrow screens stack the caption above the name so the name keeps the width. */}
+                <Box sx={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'center', minWidth: 0 }}>
+                  <Typography
+                    variant="caption"
+                    noWrap={isMobile}
+                    sx={{ color: 'grey.400', mr: isMobile ? 0 : 1, flexShrink: isMobile ? 1 : 0, lineHeight: isMobile ? 1.1 : undefined, maxWidth: '100%' }}
+                  >
+                    Checking out as
+                  </Typography>
+                  <Typography
+                    noWrap
+                    sx={{ color: 'common.white', fontWeight: 'bold', fontSize: isMobile ? '1.05rem' : '1.25rem', lineHeight: isMobile ? 1.2 : undefined, minWidth: 0, maxWidth: '100%' }}
+                  >
+                    {user?.technician_name}
+                  </Typography>
+                </Box>
               </Box>
             ) : (
               <>
@@ -226,7 +236,7 @@ const Navigation: React.FC<NavigationProps> = ({ children }) => {
               </>
             )}
 
-            <Box sx={{ display: 'flex', alignItems: 'center', ...(isBadgeSession && { flex: '1 1 0', minWidth: 0, justifyContent: 'flex-end' }) }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', ...(isBadgeSession && { flex: '1 1 0', justifyContent: 'flex-end' }) }}>
               {IS_DEMO && <DemoRoleSwitcher currentRole={user?.role ?? null} />}
               {IS_DEMO && user?.role === 'admin' && <DemoResetButton />}
               {isBadgeSession && isMobile ? (
