@@ -15,6 +15,7 @@ const BADGE_MESSAGES = {
   badge_off: 'Badge turned off',
   disabled: 'Badge login is turned off',
   misconfigured: 'Badge login is misconfigured — see an admin',
+  badge_required: 'Techs sign in with their badge',
 };
 
 function fail(status, code) {

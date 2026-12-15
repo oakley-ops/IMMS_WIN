@@ -153,6 +153,7 @@ swipes), never 401, so a refused swipe does not log out a tech who is already si
 | `Too many badge swipes — wait a minute and try again` | More than 30 badge swipes from one device within a minute (sign-ins, switches and Record Usage swipes all count). Wait a minute, then swipe again. |
 | `Badge login is turned off` | `BADGE_LOGIN_ENABLED` is not exactly `true`. |
 | `Badge login is misconfigured — see an admin` | The `BADGE_LOGIN_USERNAME` account is missing, inactive, or not a `tech`-role user. |
+| `Techs sign in with their badge` | A tech account used the username and password form while badge login is on. Swipe the badge instead. |
 | `Swipe your badge to check out parts` | A shared-password tech session tried to check out while badge login is on. Swipe a badge first. |
 | `This badge is already assigned to <person_name>` | Enrollment refused: that number belongs to someone else. |
 | `Invalid or expired session` | Checkout was attempted with a token that is no longer valid. Sign in again. |
@@ -170,7 +171,11 @@ characters long.
 
 Do these with badge login still off:
 
-1. **Every tech has a badge**, enrolled with the right reader (see "Enrolling badges").
+1. **Every tech who takes parts has a linked badge**, enrolled with the right reader (see
+   "Enrolling badges"). Turning badge login on stops password sign-in for every tech
+   account, so a tech without a badge can't sign in at all.
+   **Every computer techs sign in on has a reader**, in IMMS and in MCS, because MCS signs
+   in through the IMMS login page.
 2. **Every number on the Technicians page is at least 8 characters**, in the Badge column
    and the Operator badges list. A shorter number can't be swiped in IMMS.
 3. **No badge needs sorting out.** Run the query below against the production database
@@ -230,6 +235,12 @@ It reports `UPDATE <n>`, where n should equal the number of `3 technician inacti
    - Off: `BADGE_LOGIN_ENABLED=false`, or remove the line.
 2. Restart the API so it re-reads the file: `node <pm2> restart imms-api`, where `<pm2>`
    is the pm2 path given at the top of `docs/deployment/PROD_OPERATIONS.md`.
+
+While it is on, tech accounts can't sign in with a password. A computer already signed in
+with a tech password is signed out at its next page load. MCS sessions signed in with a
+tech password before turn-on keep working until they expire, because MCS doesn't re-check
+sessions with IMMS. Turning badge login off brings tech passwords back, so that is the
+fallback if the readers fail.
 
 Safe order for the first time: deploy with it off, work through "Before turning it on",
 then turn it on and set up the station (see "Station setup").

@@ -68,6 +68,11 @@ router.post('/login', sanitizeBody, loginLimiter, async (req, res) => {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
+    // While badge login is on, tech accounts sign in with a badge, not a password
+    if (user.role === 'tech' && getBadgeConfig().enabled) {
+      return res.status(403).json({ message: BADGE_MESSAGES.badge_required, code: 'badge_required' });
+    }
+
     // Generate JWT token - require JWT_SECRET to be set
     if (!process.env.JWT_SECRET) {
       console.error('JWT_SECRET environment variable is not set');
@@ -231,7 +236,12 @@ router.get('/verify', async (req, res) => {
       });
     }
 
-    res.json({ 
+    // A tech password session ends when badge login is turned on
+    if (row.role === 'tech' && getBadgeConfig().enabled) {
+      return res.status(401).json({ message: BADGE_MESSAGES.badge_required });
+    }
+
+    res.json({
       user: row
     });
   } catch (error) {
