@@ -167,6 +167,13 @@ so a short number is treated as typing, not a swipe. Check that every number on 
 Technicians page (the Badge column and the Operator badges list) is at least 8
 characters long.
 
+## Parts rules that are always on
+
+- Techs can't change a part's quantity in Edit Part. The field is read-only for them, and the server keeps the stored quantity.
+- A tech changes stock through Check Out and Return Parts, which record who.
+- Import, and the transactions API that no screen uses, need an admin sign-in.
+- These rules apply whether badge login is on or off.
+
 ## Before turning it on
 
 Do these with badge login still off:

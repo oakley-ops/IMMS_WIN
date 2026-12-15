@@ -4,6 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import axiosInstance from '../utils/axios';
 import { useDispatch } from 'react-redux';
 import { AppDispatch } from '../store/store';
+import { useAuth } from '../contexts/AuthContext';
 import { fetchParts } from '../store/partsSlice';
 import ManagePartSuppliers from './ManagePartSuppliers';
 import {
@@ -59,6 +60,8 @@ interface PartFormData {
 
 const EditPartForm: React.FC = () => {
   const { id } = useParams();
+  const { hasPermission } = useAuth();
+  const quantityLocked = Boolean(id) && !hasPermission('CAN_EDIT_PART_QUANTITY');
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
   const [formData, setFormData] = useState<PartFormData>({
@@ -279,6 +282,8 @@ const EditPartForm: React.FC = () => {
                 value={formData.quantity}
                 onChange={handleChange}
                 required
+                disabled={quantityLocked}
+                helperText={quantityLocked ? 'Use Check Out or Return Parts' : undefined}
                 sx={{ mb: 2 }}
               />
 

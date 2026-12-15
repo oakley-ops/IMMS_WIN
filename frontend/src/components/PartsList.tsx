@@ -144,6 +144,7 @@ const PartsList: React.FC = () => {
   
   // Check if user can restock parts (admin and purchasing only)
   const canRestockParts = hasPermission('CAN_MANAGE_PURCHASE_ORDERS');
+  const canEditQuantity = hasPermission('CAN_EDIT_PART_QUANTITY');
   
   const [parts, setParts] = useState<PartListItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -1273,14 +1274,16 @@ const PartsList: React.FC = () => {
             >
               Return Parts
             </Button>
-            <Button
-              variant="contained"
-              onClick={() => setImportDialogOpen(true)}
-              startIcon={<CloudUploadIcon sx={{ fontSize: 18 }} />}
-              sx={{ backgroundColor: PRIMARY_ORANGE, '&:hover': { backgroundColor: '#e65c00' } }}
-            >
-              Import
-            </Button>
+            {hasPermission('CAN_ADD_PARTS') && (
+              <Button
+                variant="contained"
+                onClick={() => setImportDialogOpen(true)}
+                startIcon={<CloudUploadIcon sx={{ fontSize: 18 }} />}
+                sx={{ backgroundColor: PRIMARY_ORANGE, '&:hover': { backgroundColor: '#e65c00' } }}
+              >
+                Import
+              </Button>
+            )}
             <Button
               variant="contained"
               onClick={() => setExportDialogOpen(true)}
@@ -1603,6 +1606,8 @@ const PartsList: React.FC = () => {
                   value={formData.quantity}
                   onChange={handleInputChange}
                   required
+                  disabled={isEditing && !canEditQuantity}
+                  helperText={isEditing && !canEditQuantity ? 'Use Check Out or Return Parts' : undefined}
                 />
               </Grid>
 
