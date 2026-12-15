@@ -28,6 +28,7 @@ function writeStamp(time: number): void {
  * Ends a badge session after `idleMinutes` without input. The last-activity time lives in
  * localStorage so the kiosk's periodic page reload can't reset (or dodge) the idle clock;
  * an in-memory copy keeps the limit enforced if storage is unreadable or corrupt.
+ * Key presses with Ctrl, Alt or Meta held (like the kiosk's Ctrl+R) are not activity.
  * `onIdle` fires at most once per activation.
  */
 export function useBadgeIdleLogout(opts: { active: boolean; idleMinutes: number; onIdle: () => void }): void {
@@ -57,7 +58,9 @@ export function useBadgeIdleLogout(opts: { active: boolean; idleMinutes: number;
 
     check();
 
-    const onActivity = () => {
+    const onActivity = (event: Event) => {
+      // The kiosk's periodic Ctrl+R is not a person at the station (same rule as useBadgeScanner)
+      if (event instanceof KeyboardEvent && (event.ctrlKey || event.altKey || event.metaKey)) return;
       const now = Date.now();
       lastActivity = now;
       if (now - lastWrite < WRITE_THROTTLE_MS) return;

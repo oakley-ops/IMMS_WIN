@@ -36,6 +36,59 @@ describe('useBadgeIdleLogout', () => {
     expect(onIdle).toHaveBeenCalledTimes(1);
   });
 
+  it("the kiosk's Ctrl+R refresh neither refreshes the stored time nor postpones the logout", () => {
+    const onIdle = jest.fn();
+    renderHook(() => useBadgeIdleLogout({ active: true, idleMinutes: 3, onIdle }));
+    const stamped = localStorage.getItem(BADGE_ACTIVITY_KEY);
+    act(() => {
+      jest.advanceTimersByTime(2 * MIN);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true }));
+    });
+    expect(localStorage.getItem(BADGE_ACTIVITY_KEY)).toBe(stamped);
+    act(() => {
+      jest.advanceTimersByTime(MIN + 10 * 1000);
+    });
+    expect(onIdle).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['altKey', 'metaKey'])('a key pressed with %s is not activity either', (modifier) => {
+    const onIdle = jest.fn();
+    renderHook(() => useBadgeIdleLogout({ active: true, idleMinutes: 3, onIdle }));
+    act(() => {
+      jest.advanceTimersByTime(2 * MIN);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', [modifier]: true }));
+      jest.advanceTimersByTime(MIN + 10 * 1000);
+    });
+    expect(onIdle).toHaveBeenCalledTimes(1);
+  });
+
+  it('a plain key press refreshes the stored time and postpones the logout', () => {
+    const onIdle = jest.fn();
+    renderHook(() => useBadgeIdleLogout({ active: true, idleMinutes: 3, onIdle }));
+    const stamped = localStorage.getItem(BADGE_ACTIVITY_KEY);
+    act(() => {
+      jest.advanceTimersByTime(2 * MIN);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' }));
+    });
+    expect(localStorage.getItem(BADGE_ACTIVITY_KEY)).not.toBe(stamped);
+    act(() => {
+      jest.advanceTimersByTime(MIN + 10 * 1000);
+    });
+    expect(onIdle).not.toHaveBeenCalled();
+  });
+
+  it('a click with Ctrl held still counts as activity (only key presses are filtered)', () => {
+    const onIdle = jest.fn();
+    renderHook(() => useBadgeIdleLogout({ active: true, idleMinutes: 3, onIdle }));
+    act(() => {
+      jest.advanceTimersByTime(2 * MIN);
+      window.dispatchEvent(new MouseEvent('mousedown', { ctrlKey: true }));
+      jest.advanceTimersByTime(MIN + 10 * 1000);
+    });
+    expect(onIdle).not.toHaveBeenCalled();
+  });
+
   it('writes activity at most once every 5 seconds', () => {
     renderHook(() => useBadgeIdleLogout({ active: true, idleMinutes: 3, onIdle: jest.fn() }));
     act(() => {
