@@ -10,13 +10,20 @@ import { Add, Edit, Badge, Router } from '@mui/icons-material';
 import svc from '../services/maintenanceCallService';
 import type { BadgeRegistration, BadgeReader } from '../services/maintenanceCallService';
 import { immsTechniciansUrl } from '../services/immsLinks';
+import { useAuth } from '../contexts/AuthContext';
 
 interface Machine { machine_id: number; name: string; }
+
+type View = 'badges' | 'readers';
 
 const MCS_BASE = process.env.NEXT_PUBLIC_MCS_URL || 'http://localhost:3003';
 
 export default function BadgeAdmin() {
-  const [tab, setTab] = useState(0);
+  const { user } = useAuth();
+  // Badge numbers are credentials (one signs a tech in to IMMS), so only admins see them
+  const isAdmin = user?.role === 'admin';
+  const [tab, setTab] = useState<View>('badges');
+  const view: View = isAdmin ? tab : 'readers';
   const [badges, setBadges] = useState<BadgeRegistration[]>([]);
   const [readers, setReaders] = useState<BadgeReader[]>([]);
   const [machines, setMachines] = useState<Machine[]>([]);
@@ -33,7 +40,7 @@ export default function BadgeAdmin() {
     setLoading(true);
     try {
       const [b, r, m] = await Promise.all([
-        svc.getBadges(),
+        isAdmin ? svc.getBadges() : Promise.resolve<BadgeRegistration[]>([]),
         svc.getReaders(),
         svc.getMachines(),
       ]);
@@ -45,7 +52,7 @@ export default function BadgeAdmin() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
@@ -96,14 +103,14 @@ export default function BadgeAdmin() {
       {error && <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2 }}>{error}</Alert>}
       {success && <Alert severity="success" onClose={() => setSuccess('')} sx={{ mb: 2 }}>{success}</Alert>}
 
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
-        <Tab icon={<Badge />} iconPosition="start" label={`Badges (${badges.length})`} />
-        <Tab icon={<Router />} iconPosition="start" label={`Readers (${readers.length})`} />
+      <Tabs value={view} onChange={(_, v: View) => setTab(v)} sx={{ mb: 2 }}>
+        {isAdmin && <Tab value="badges" icon={<Badge />} iconPosition="start" label={`Badges (${badges.length})`} />}
+        <Tab value="readers" icon={<Router />} iconPosition="start" label={`Readers (${readers.length})`} />
       </Tabs>
 
       {loading ? (
         <Box display="flex" justifyContent="center" p={4}><CircularProgress /></Box>
-      ) : tab === 0 ? (
+      ) : view === 'badges' ? (
 
         /* ── Badges tab ── */
         <Box>

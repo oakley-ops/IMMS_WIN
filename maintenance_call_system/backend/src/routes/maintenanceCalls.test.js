@@ -18,14 +18,16 @@ const express = require('express');
 
 // Bypass JWT auth so auth-protected routes can be tested without real tokens.
 // vi.mock does not intercept relative-path CJS modules in this vitest setup,
-// so we patch require.cache directly before loading the router.
+// so we patch require.cache directly before loading the router. The stub signs
+// everyone in as `currentUser`; tests that need another role reassign it.
+let currentUser = { id: 1, username: 'admin', role: 'admin' };
 {
   const authPath = require.resolve('../middleware/auth');
   require.cache[authPath] = {
     id: authPath,
     filename: authPath,
     loaded: true,
-    exports: (_req, _res, next) => next(),
+    exports: (req, _res, next) => { req.user = { ...currentUser }; next(); },
   };
 }
 
@@ -48,6 +50,7 @@ app.use('/', router);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  currentUser = { id: 1, username: 'admin', role: 'admin' };
 });
 
 describe('POST /badge-swipe', () => {
@@ -329,6 +332,27 @@ describe('badge admin', () => {
     const put = await request(app).put('/admin/badges/B1').send({ active: false });
     expect(put.status).toBe(404);
     expect(db.query).not.toHaveBeenCalled();
+  });
+
+  it('only admins can list badges: anyone else gets 403 and nothing is read', async () => {
+    for (const role of ['tech', 'purchasing']) {
+      currentUser = { id: 9, username: role, role };
+      const res = await request(app).get('/admin/badges');
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({ error: 'forbidden', message: 'Admin access required' });
+    }
+    expect(db.query).not.toHaveBeenCalled();
+  });
+
+  it('an admin gets the badge list', async () => {
+    db.query.mockResolvedValueOnce({
+      rows: [{ badge_id: 'B001', person_name: 'Alice Smith', role: 'operator', technician_id: null, active: true }],
+    });
+    const res = await request(app).get('/admin/badges');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      { badge_id: 'B001', person_name: 'Alice Smith', role: 'operator', technician_id: null, active: true },
+    ]);
   });
 });
 

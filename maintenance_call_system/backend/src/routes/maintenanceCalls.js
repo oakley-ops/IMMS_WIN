@@ -192,9 +192,11 @@ router.get(
 
 // ─── Badge admin ────────────────────────────────────────────────────────────
 
-router.get('/admin/badges', auth, handler(async (req, res) =>
-  res.json(await repo.listBadges(db))
-));
+// Admin only: a badge number is enough to sign in to IMMS as that tech.
+router.get('/admin/badges', auth, handler(async (req, res) => {
+  if (req.user?.role !== 'admin') return errors.forbidden(res, 'Admin access required');
+  return res.json(await repo.listBadges(db));
+}));
 
 // ─── Reader admin ───────────────────────────────────────────────────────────
 

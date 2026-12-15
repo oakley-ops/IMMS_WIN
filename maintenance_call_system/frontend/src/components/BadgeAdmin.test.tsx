@@ -15,10 +15,26 @@ vi.mock('../services/maintenanceCallService', () => ({
   default: { getBadges, getReaders, getMachines, registerReader, updateReader },
 }));
 
+vi.mock('../contexts/AuthContext', () => ({
+  useAuth: vi.fn(),
+}));
+
 import BadgeAdmin from './BadgeAdmin';
+import { useAuth } from '../contexts/AuthContext';
+
+const mockUseAuth = vi.mocked(useAuth);
+const signedInAs = (role: string) => ({
+  user: { id: 1, username: role, role },
+  token: 'tok',
+  isLoading: false,
+  isAuthenticated: true,
+  logout: vi.fn(),
+  redirectToLogin: vi.fn(),
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockUseAuth.mockReturnValue(signedInAs('admin'));
   getBadges.mockResolvedValue([]);
   getReaders.mockResolvedValue([]);
   getMachines.mockResolvedValue([]);
@@ -59,6 +75,25 @@ describe('BadgeAdmin', () => {
     expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
     expect(screen.getByText(/Badges are managed in IMMS/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Technicians/i })).toHaveAttribute('href', 'http://localhost:3000/technicians');
+  });
+
+  it('a non-admin still gets the Readers view, but no badge list, and badges are never fetched', async () => {
+    mockUseAuth.mockReturnValue(signedInAs('tech'));
+    getBadges.mockResolvedValue([
+      { badge_id: 'B001', person_name: 'Alice Smith', role: 'operator', technician_id: null, active: true },
+    ]);
+    getReaders.mockResolvedValueOnce([
+      { reader_id: 1, reader_key: 'press-1', machine_id: 1, machine_name: 'Press 701', location_label: 'Bay 1', active: true },
+    ]);
+    render(<BadgeAdmin />);
+    expect(await screen.findByText(/\/station\?reader=press-1/i)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Readers/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Register Reader/i })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Badges/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('B001')).not.toBeInTheDocument();
+    expect(getBadges).not.toHaveBeenCalled();
+    expect(getReaders).toHaveBeenCalledTimes(1);
+    expect(getMachines).toHaveBeenCalledTimes(1);
   });
 
   it('station URL in Readers tab uses /station?reader= not /maintenance-call/station', async () => {

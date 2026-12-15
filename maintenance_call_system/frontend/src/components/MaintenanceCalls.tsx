@@ -10,6 +10,7 @@ import {
 import { Refresh, CheckCircle, BarChart, Badge, Search, Delete } from '@mui/icons-material';
 import svc, { MaintenanceCall, BadgeRegistration, CallMetrics, PartResult } from '../services/maintenanceCallService';
 import { immsTechniciansUrl } from '../services/immsLinks';
+import { useAuth } from '../contexts/AuthContext';
 import { MCS_ORANGE, STATUS_OPEN, STATUS_IN_PROGRESS, STATUS_RESOLVED, STATUS_SUSPENDED } from '../theme';
 
 const REASON_OPTIONS = [
@@ -311,7 +312,7 @@ function CallsTab() {
   );
 }
 
-// ─── Badge Admin Tab ──────────────────────────────────────────────────────────
+// ─── Badge Admin Tab (admins only) ────────────────────────────────────────────
 
 function BadgesTab() {
   const [badges, setBadges] = useState<BadgeRegistration[]>([]);
@@ -360,7 +361,10 @@ function BadgesTab() {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 const MaintenanceCalls: React.FC = () => {
+  const { user } = useAuth();
   const [tab, setTab] = useState(0);
+  // Badge numbers are credentials (one signs a tech in to IMMS), so only admins see them
+  const isAdmin = user?.role === 'admin';
 
   return (
     <Box p={3}>
@@ -371,11 +375,11 @@ const MaintenanceCalls: React.FC = () => {
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}>
         <Tab label="Call History" />
-        <Tab icon={<Badge fontSize="small" />} iconPosition="start" label="Badges" />
+        {isAdmin && <Tab icon={<Badge fontSize="small" />} iconPosition="start" label="Badges" />}
       </Tabs>
 
       {tab === 0 && <CallsTab />}
-      {tab === 1 && <BadgesTab />}
+      {tab === 1 && isAdmin && <BadgesTab />}
     </Box>
   );
 };
