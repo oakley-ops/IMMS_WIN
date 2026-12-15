@@ -39,6 +39,8 @@ export function useBadgeScanner({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (paused) return;
+      // Saved-password autofill and some extensions fire keydown Events that carry no key
+      if (typeof e.key !== 'string') return;
       const now = Date.now();
       if (now - lastKeyRef.current > resetWindow && bufferRef.current.length > 0) {
         bufferRef.current = '';
