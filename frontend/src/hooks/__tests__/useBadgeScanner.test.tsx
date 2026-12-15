@@ -111,6 +111,29 @@ describe('useBadgeScanner', () => {
     expect(onScan).not.toHaveBeenCalled();
   });
 
+  it('keydown events with no key (browser autofill) are skipped mid-swipe without an error', () => {
+    const onScan = jest.fn();
+    const uncaught: unknown[] = [];
+    const onError = (e: ErrorEvent) => {
+      uncaught.push(e.error);
+      e.preventDefault();
+    };
+    window.addEventListener('error', onError);
+    try {
+      render(<Harness onScan={onScan} />);
+      typeKeys(BADGE.slice(0, 4), { gapMs: 5 });
+      // Saved-password autofill fires plain `keydown` Events (no `key`) on the first keypress
+      document.body.dispatchEvent(new Event('keydown', { bubbles: true }));
+      document.body.dispatchEvent(new Event('keydown', { bubbles: true }));
+      expect(swipe(BADGE.slice(4))).toBe(false);
+      expect(uncaught).toEqual([]);
+      expect(onScan).toHaveBeenCalledTimes(1);
+      expect(onScan).toHaveBeenCalledWith(BADGE);
+    } finally {
+      window.removeEventListener('error', onError);
+    }
+  });
+
   it('does nothing while disabled', () => {
     const onScan = jest.fn();
     render(<Harness onScan={onScan} enabled={false} />);

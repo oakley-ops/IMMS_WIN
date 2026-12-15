@@ -68,6 +68,8 @@ export function useBadgeScanner({ onScan, enabled = true }: BadgeScannerOptions)
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       // A held key auto-repeats faster than a reader types; readers send discrete presses
       if (event.repeat) return;
+      // Saved-password autofill and some extensions fire keydown Events that carry no key
+      if (typeof event.key !== 'string') return;
       const isEnter = event.key === 'Enter';
       if (!isEnter && event.key.length !== 1) return;
 
