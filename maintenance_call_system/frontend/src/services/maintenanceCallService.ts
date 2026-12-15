@@ -81,7 +81,6 @@ export interface MaintenanceCall {
   machine_id: number;
   machine_name: string;
   machine_location: string;
-  operator_badge_id: string;
   operator_name: string;
   status: 'open' | 'in_progress' | 'suspended' | 'resolved';
   priority: 'normal' | 'critical';

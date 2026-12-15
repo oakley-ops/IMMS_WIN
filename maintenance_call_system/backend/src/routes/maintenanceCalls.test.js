@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Prevent the real pg Pool (and its boot-time SELECT NOW()) from running.
 vi.mock('pg', () => ({
@@ -363,6 +363,126 @@ describe('GET /stats/parts-metrics', () => {
     db.query.mockRejectedValueOnce(new Error('db is down'));
     const res = await request(app).get('/stats/parts-metrics');
     expect(res.status).toBe(500);
+  });
+});
+
+describe('badge numbers never leave MCS in call data', () => {
+  const BADGE_NUMBER_KEYS = ['operator_badge_id', 'technician_badge_id', 'badge_id'];
+
+  // Every key at any depth, so a badge_id nested in a sub-object is caught too.
+  const keysDeep = (value) => {
+    if (Array.isArray(value)) return value.flatMap(keysDeep);
+    if (value && typeof value === 'object') {
+      return Object.entries(value).flatMap(([k, v]) => [k, ...keysDeep(v)]);
+    }
+    return [];
+  };
+  const expectNoBadgeNumbers = (value) => {
+    const keys = keysDeep(value);
+    BADGE_NUMBER_KEYS.forEach((k) => expect(keys).not.toContain(k));
+  };
+
+  // A full maintenance_calls row, as SELECT mc.* / RETURNING * hands it back.
+  const callRow = (over = {}) => ({
+    call_id: 7,
+    machine_id: 10,
+    machine_name: 'Press 701',
+    status: 'in_progress',
+    operator_badge_id: 'OP-SECRET-1',
+    operator_name: 'Joe',
+    technician_badge_id: 'TECH-SECRET-1',
+    technician_id: 3,
+    technician_name: 'Tech A',
+    ...over,
+  });
+
+  let io;
+  beforeEach(() => {
+    io = { emit: vi.fn() };
+    global.io = io;
+  });
+  afterEach(() => {
+    delete global.io;
+  });
+
+  it('public GET /active keeps names, ids and status but drops badge numbers', async () => {
+    db.query.mockResolvedValueOnce({ rows: [callRow()] });
+    const res = await request(app).get('/active');
+    expect(res.status).toBe(200);
+    expectNoBadgeNumbers(res.body);
+    expect(res.body[0]).toMatchObject({
+      call_id: 7, status: 'in_progress', operator_name: 'Joe', technician_id: 3, technician_name: 'Tech A',
+    });
+  });
+
+  it('public POST /badge-swipe answers, and the event it emits, carry no badge numbers', async () => {
+    db.query
+      .mockResolvedValueOnce({ rows: [{ badge_id: 'OP-SECRET-1', person_name: 'Joe', role: 'operator' }] })
+      .mockResolvedValueOnce({ rows: [{ reader_id: 1, machine_id: 10, machine_name: 'Press 701' }] })
+      .mockResolvedValueOnce({ rows: [] }) // no active call
+      .mockResolvedValueOnce({ rows: [callRow({ status: 'open', technician_badge_id: null, technician_id: null, technician_name: null })] });
+
+    const res = await request(app).post('/badge-swipe').send({ badge_id: 'OP-SECRET-1', reader_key: 'press-1' });
+    expect(res.status).toBe(200);
+    expect(res.body.action).toBe('call_created');
+    expectNoBadgeNumbers(res.body);
+    expect(res.body.call).toMatchObject({ call_id: 7, status: 'open', operator_name: 'Joe', machine_name: 'Press 701' });
+
+    expect(io.emit).toHaveBeenCalledTimes(1);
+    const [event, payload] = io.emit.mock.calls[0];
+    expect(event).toBe('maintenance_call_created');
+    expectNoBadgeNumbers(payload);
+    expect(payload).toMatchObject({ call_id: 7, status: 'open', operator_name: 'Joe' });
+  });
+
+  it('public POST /badge-swipe hands back the existing call without badge numbers', async () => {
+    db.query
+      .mockResolvedValueOnce({ rows: [{ badge_id: 'TECH-SECRET-1', person_name: 'Tech A', role: 'technician', technician_id: 3 }] })
+      .mockResolvedValueOnce({ rows: [{ reader_id: 1, machine_id: 10, machine_name: 'Press 701' }] })
+      .mockResolvedValueOnce({ rows: [callRow()] }); // already in progress under this badge
+
+    const res = await request(app).post('/badge-swipe').send({ badge_id: 'TECH-SECRET-1', reader_key: 'press-1' });
+    expect(res.body.action).toBe('already_in_progress');
+    expectNoBadgeNumbers(res.body);
+    expect(res.body.call).toMatchObject({ call_id: 7, technician_name: 'Tech A' });
+  });
+
+  it('authenticated call history and call details carry no badge numbers', async () => {
+    db.query.mockResolvedValueOnce({ rows: [callRow(), callRow({ call_id: 8 })] });
+    const list = await request(app).get('/');
+    expect(list.status).toBe(200);
+    expectNoBadgeNumbers(list.body);
+    expect(list.body.map((c) => c.call_id)).toEqual([7, 8]);
+
+    db.query.mockResolvedValueOnce({ rows: [callRow()] });
+    const one = await request(app).get('/7');
+    expect(one.status).toBe(200);
+    expectNoBadgeNumbers(one.body);
+    expect(one.body).toMatchObject({ call_id: 7, operator_name: 'Joe', technician_name: 'Tech A' });
+  });
+
+  it('resolve, suspend and resume answer and emit without badge numbers', async () => {
+    db.query.mockResolvedValueOnce({ rows: [callRow({ status: 'resolved' })] });
+    const resolved = await request(app).put('/7/resolve').send({ resolution_notes: 'Fixed belt' });
+    expect(resolved.status).toBe(200);
+    expectNoBadgeNumbers(resolved.body);
+    expect(resolved.body).toMatchObject({ call_id: 7, status: 'resolved' });
+
+    db.query.mockResolvedValueOnce({ rows: [callRow({ status: 'suspended' })] });
+    const suspended = await request(app).put('/7/suspend').send({});
+    expectNoBadgeNumbers(suspended.body);
+
+    db.query.mockResolvedValueOnce({ rows: [callRow()] });
+    const resumed = await request(app).put('/7/resume').send({});
+    expectNoBadgeNumbers(resumed.body);
+
+    expect(io.emit.mock.calls.map(([event]) => event)).toEqual([
+      'maintenance_call_resolved', 'maintenance_call_updated', 'maintenance_call_updated',
+    ]);
+    io.emit.mock.calls.forEach(([, payload]) => {
+      expectNoBadgeNumbers(payload);
+      expect(payload.call_id).toBe(7);
+    });
   });
 });
 
