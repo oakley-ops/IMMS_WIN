@@ -38,6 +38,7 @@ import {
   OpenInNew,
   Inventory2,
   Menu as MenuIcon,
+  Badge as BadgeIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { theme, DARK_BG, DARK_SURFACE, PRIMARY_ORANGE } from '../theme';
@@ -183,39 +184,69 @@ const Navigation: React.FC<NavigationProps> = ({ children }) => {
           }}
         >
           <Toolbar variant="dense" sx={{ minHeight: APPBAR_HEIGHT }}>
-            {isMobile && (
-              <IconButton
-                color="inherit"
-                edge="start"
-                onClick={() => setMobileOpen(true)}
-                sx={{ mr: 1, color: PRIMARY_ORANGE }}
+            {/* Left and right groups share equal flex in a badge session, so the name between them is truly centred. */}
+            <Box sx={{ display: 'flex', alignItems: 'center', ...(isBadgeSession && { flex: '1 1 0', minWidth: 0 }) }}>
+              {isMobile && (
+                <IconButton
+                  color="inherit"
+                  edge="start"
+                  onClick={() => setMobileOpen(true)}
+                  sx={{ mr: 1, color: PRIMARY_ORANGE }}
+                >
+                  <MenuIcon />
+                </IconButton>
+              )}
+              <Inventory2 sx={{ color: PRIMARY_ORANGE, mr: 1 }} />
+              <Typography
+                variant="h6"
+                fontWeight="bold"
+                color={PRIMARY_ORANGE}
+                sx={{ display: isBadgeSession && isMobile ? 'none' : 'block' }}
               >
-                <MenuIcon />
-              </IconButton>
+                IMMS
+              </Typography>
+            </Box>
+
+            {isBadgeSession ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0, px: 1 }}>
+                <BadgeIcon sx={{ color: PRIMARY_ORANGE, mr: 1, flexShrink: 0 }} />
+                <Typography variant="caption" sx={{ color: 'grey.400', mr: 1, flexShrink: 0 }}>
+                  Checking out as
+                </Typography>
+                <Typography noWrap sx={{ color: 'common.white', fontWeight: 'bold', fontSize: '1.25rem', minWidth: 0 }}>
+                  {user?.technician_name}
+                </Typography>
+              </Box>
+            ) : (
+              <>
+                <Box sx={{ flexGrow: 1 }} />
+                <Typography variant="body2" sx={{ color: 'grey.400', mr: 2, display: { xs: 'none', sm: 'block' } }}>
+                  {user?.username}
+                </Typography>
+              </>
             )}
-            <Inventory2 sx={{ color: PRIMARY_ORANGE, mr: 1 }} />
-            <Typography
-              variant="h6"
-              fontWeight="bold"
-              color={PRIMARY_ORANGE}
-              sx={{ flexGrow: 1 }}
-            >
-              IMMS
-            </Typography>
-            <Typography variant="body2" sx={{ color: 'grey.400', mr: 2, display: { xs: 'none', sm: 'block' } }}>
-              {isBadgeSession ? `Checking out as ${user?.technician_name}` : user?.username}
-            </Typography>
-            {IS_DEMO && <DemoRoleSwitcher currentRole={user?.role ?? null} />}
-            {IS_DEMO && user?.role === 'admin' && <DemoResetButton />}
-            <Button
-              color="inherit"
-              startIcon={<Logout />}
-              size="small"
-              onClick={handleLogout}
-              sx={{ color: 'grey.300' }}
-            >
-              {isBadgeSession ? 'Not you? Log out' : 'Sign Out'}
-            </Button>
+
+            <Box sx={{ display: 'flex', alignItems: 'center', ...(isBadgeSession && { flex: '1 1 0', minWidth: 0, justifyContent: 'flex-end' }) }}>
+              {IS_DEMO && <DemoRoleSwitcher currentRole={user?.role ?? null} />}
+              {IS_DEMO && user?.role === 'admin' && <DemoResetButton />}
+              {isBadgeSession && isMobile ? (
+                <Tooltip title="Not you? Log out">
+                  <IconButton aria-label="Not you? Log out" onClick={handleLogout} sx={{ color: 'grey.300' }}>
+                    <Logout />
+                  </IconButton>
+                </Tooltip>
+              ) : (
+                <Button
+                  color="inherit"
+                  startIcon={<Logout />}
+                  size="small"
+                  onClick={handleLogout}
+                  sx={{ color: 'grey.300' }}
+                >
+                  {isBadgeSession ? 'Not you? Log out' : 'Sign Out'}
+                </Button>
+              )}
+            </Box>
           </Toolbar>
         </AppBar>
 

@@ -85,3 +85,57 @@ describe('Navigation Component', () => {
     expect(screen.getByText(/admin/i)).toBeInTheDocument();
   });
 });
+
+const badgeAuthContext = (technician_name = 'Jane Smith') => ({
+  ...adminAuthContext,
+  user: { id: 4, username: 'tech', role: 'tech', auth: 'badge', technician_id: 7, technician_name, badge_id: 'B-1' },
+  userRole: 'tech',
+  loginWithBadge: jest.fn(),
+  endBadgeSession: jest.fn(),
+});
+
+// jsdom has no matchMedia. MUI's useMediaQuery reads it, so answering every query with a match simulates a narrow screen.
+const asNarrowScreen = () => {
+  window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+    matches: true, media: query, onchange: null,
+    addListener: jest.fn(), removeListener: jest.fn(),
+    addEventListener: jest.fn(), removeEventListener: jest.fn(), dispatchEvent: jest.fn(),
+  }));
+};
+
+describe('top bar during a badge session', () => {
+  const realMatchMedia = window.matchMedia;
+  afterEach(() => { window.matchMedia = realMatchMedia; });
+
+  test('shows the tech name on its own, after "Checking out as"', () => {
+    mockUseAuth.mockReturnValue(badgeAuthContext());
+    renderNav();
+    expect(screen.getByText('Checking out as')).toBeInTheDocument();
+    expect(screen.getByText('Jane Smith')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Not you? Log out' })).toBeInTheDocument();
+  });
+
+  test('keeps the name and the log-out button on a narrow screen', () => {
+    asNarrowScreen();
+    mockUseAuth.mockReturnValue(badgeAuthContext());
+    renderNav();
+    expect(screen.getByText('Jane Smith')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Not you? Log out' })).toBeInTheDocument();
+  });
+
+  test('shows the next tech name once a swipe switches the session', () => {
+    mockUseAuth.mockReturnValue(badgeAuthContext('Jane Smith'));
+    const { rerender } = renderNav();
+    mockUseAuth.mockReturnValue(badgeAuthContext('Ben Ortiz'));
+    rerender(<BrowserRouter><Navigation><div>content</div></Navigation></BrowserRouter>);
+    expect(screen.getByText('Ben Ortiz')).toBeInTheDocument();
+    expect(screen.queryByText('Jane Smith')).not.toBeInTheDocument();
+  });
+});
+
+test('an admin top bar has no "Checking out as" and keeps Sign Out', () => {
+  mockUseAuth.mockReturnValue(adminAuthContext);
+  renderNav();
+  expect(screen.queryByText('Checking out as')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Sign Out' })).toBeInTheDocument();
+});
