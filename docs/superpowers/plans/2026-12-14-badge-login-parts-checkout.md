@@ -51,7 +51,7 @@
 - **Frontend HTTP goes through `frontend/src/utils/axios.ts`**, which carries `REACT_APP_API_URL`. Never use plain `axios` with a relative URL: the CRA `"proxy"` in `frontend/package.json` sends those to the **prod** API on :4000.
 - **Error bodies:** `auth.js` routes answer `{ message }`. Parts, badges and technicians routes answer `{ error }`.
 - **Migrations** go through the tracked runner (`npm run migrate`). Never run `npm run migrate:baseline`.
-- **No Fiserv naming** in code, copy or commits. Commit messages end with the `Co-Authored-By` trailer from the session instructions.
+- **No company name or branding** in code, copy or commits. Commit messages end with the `Co-Authored-By` trailer from the session instructions.
 - **Where tests live and run:**
   - IMMS backend tests go under `backend/__tests__/unit/` (picked up by `npm run test:ci`, a required CI check).
   - IMMS frontend tests run with `npx jest <path>`. CI only runs `npx tsc --noEmit` there, so run them locally.
@@ -73,7 +73,7 @@
 
 - [ ] **Create the branch in a worktree.** Use superpowers:using-git-worktrees to create `feature/badge-login` from `origin/main`. Run `git fetch origin` first; local `main` is 4 commits behind. The main folder stays on `feature/inventory-count-ui`, because the user's dev stack and count-UI walk-through run from it.
 - [ ] **Copy the untracked docs into the worktree.** Copy `docs/superpowers/specs/2026-12-14-badge-login-parts-checkout-design.md` and this plan from the main folder into the same paths in the worktree. Commit them: `docs: badge login design and implementation plan`.
-- [ ] **Copy the gitignored env files.** Copy every gitignored `.env` and `.env*.local` file under `backend`, `frontend` and `maintenance_call_system` from the main folder into the worktree. Skip the `.env.prebak` backups. The backend files point at `fiservinventory_dev`.
+- [ ] **Copy the gitignored env files.** Copy every gitignored `.env` and `.env*.local` file under `backend`, `frontend` and `maintenance_call_system` from the main folder into the worktree. Skip the `.env.prebak` backups. The backend files point at the dev database.
 - [ ] **Install dependencies.** Run `npm ci` in `backend`, `frontend`, `maintenance_call_system/backend` and `maintenance_call_system/frontend`.
 - [ ] **Check the baseline.** Run `cd backend && npm run test:ci` and `cd frontend && npx tsc --noEmit`. Expected: both pass. If they don't, stop and report it; the failure isn't from this branch.
 
@@ -554,7 +554,7 @@ git commit -m "feat(badges): IMMS badge registry API; deactivating or renaming a
   - `technicianOptions(rows) → { technician_id: number; name: string }[]`: distinct by `technician_id`, with `name` taken from `performed_by`, sorted by name, skipping rows without a technician.
 
 - [ ] **Step 0: Carry the user's fix.**
-  - From the worktree root, run `git -C "C:/Users/Fiser/fiservinventory_win" diff frontend/src/pages/Transactions.tsx | git apply`.
+  - From the worktree root, run `git -C "<main folder>" diff frontend/src/pages/Transactions.tsx | git apply`.
   - Commit only that file: `fix(transactions): load through the shared API client and reject non-array responses`.
   - The main folder's working copy stays as it is.
 - [ ] **Step 1: Write the failing tests.**
@@ -954,7 +954,7 @@ git commit -m "refactor(mcs): badges are managed in IMMS; MCS keeps a read-only 
   - Expected: all PASS.
 - [ ] **Step 2: Write `docs/operations/BADGE_LOGIN.md` and commit.** Commit message: `docs(ops): badge login enrollment, station setup and rollback`.
 - [ ] **Step 3: Get CAT ready (needs the user).**
-  - The dev stack (IMMS API :4100, MCS API :4101, IMMS UI :3100, MCS UI :3103, DB `fiservinventory_dev`) currently runs from the main folder on `feature/inventory-count-ui`. Ask the user to stop it.
+  - The dev stack (IMMS API :4100, MCS API :4101, IMMS UI :3100, MCS UI :3103, dev DB) currently runs from the main folder on `feature/inventory-count-ui`. Ask the user to stop it.
   - Add `BADGE_LOGIN_ENABLED=true` and `BADGE_LOGIN_USERNAME=tech` to the worktree's `backend/.env`.
   - Start the stack with the worktree's `start-dev.bat`.
 - [ ] **Step 4: Run the acceptance walk-through with the user.** Use a USB reader on the dev PC.

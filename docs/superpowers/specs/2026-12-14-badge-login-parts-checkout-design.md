@@ -107,7 +107,7 @@ managed. The user doesn't want to go to MCS to register a badge.
   baselined, so **never run `migrate:baseline` again**.
 - Prod deploys only through `scripts/deploy.ps1` (`docs/deployment/PROD_OPERATIONS.md`).
 - The Pi kiosk reloads every 5 minutes with a simulated Ctrl+R.
-- No Fiserv naming in new code or messages.
+- No company name or branding in new code or messages.
 
 ## Approaches considered
 
@@ -341,7 +341,7 @@ stamped when a badge is present.
 ## Rollout
 
 **Phase 1: CAT (dev stack: IMMS UI :3100, API :4100, MCS UI :3103, API :4101,
-DB `fiservinventory_dev`)**
+dev DB)**
 
 1. New branch `feature/badge-login` off `main`.
 2. Build, then `npm run migrate` (tracked runner) against the dev DB.
