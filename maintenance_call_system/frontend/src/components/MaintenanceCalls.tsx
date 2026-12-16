@@ -5,10 +5,12 @@ import {
   Chip, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField,
   MenuItem, Select, FormControl, InputLabel, IconButton, Tooltip, Grid,
   Card, CardContent, CircularProgress, Alert, Tabs, Tab, List, ListItem,
-  ListItemText, Divider, InputAdornment,
+  ListItemText, Divider, InputAdornment, Link,
 } from '@mui/material';
-import { Refresh, CheckCircle, BarChart, Badge, Add, Edit, Search, Delete } from '@mui/icons-material';
+import { Refresh, CheckCircle, BarChart, Badge, Search, Delete } from '@mui/icons-material';
 import svc, { MaintenanceCall, BadgeRegistration, CallMetrics, PartResult } from '../services/maintenanceCallService';
+import { immsTechniciansUrl } from '../services/immsLinks';
+import { useAuth } from '../contexts/AuthContext';
 import { MCS_ORANGE, STATUS_OPEN, STATUS_IN_PROGRESS, STATUS_RESOLVED, STATUS_SUSPENDED } from '../theme';
 
 const REASON_OPTIONS = [
@@ -310,18 +312,11 @@ function CallsTab() {
   );
 }
 
-// ─── Badge Admin Tab ──────────────────────────────────────────────────────────
+// ─── Badge Admin Tab (admins only) ────────────────────────────────────────────
 
 function BadgesTab() {
   const [badges, setBadges] = useState<BadgeRegistration[]>([]);
   const [loading, setLoading] = useState(true);
-  const [dialog, setDialog] = useState(false);
-  const [editing, setEditing] = useState<BadgeRegistration | null>(null);
-  const [form, setForm] = useState({ badge_id: '', person_name: '', role: 'operator' as 'operator' | 'technician' });
-  const [capturing, setCapturing] = useState(false);
-  const [error, setError] = useState('');
-  const bufRef = React.useRef('');
-  const lastKeyRef = React.useRef(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -330,105 +325,35 @@ function BadgesTab() {
 
   useEffect(() => { load(); }, [load]);
 
-  useEffect(() => {
-    if (!capturing) return;
-    const onKey = (e: KeyboardEvent) => {
-      const now = Date.now();
-      if (now - lastKeyRef.current > 2000) bufRef.current = '';
-      lastKeyRef.current = now;
-      if (e.key === 'Enter') {
-        const id = bufRef.current.trim();
-        bufRef.current = '';
-        if (id.length > 3) { setForm(f => ({ ...f, badge_id: id })); setCapturing(false); }
-        return;
-      }
-      if (e.key.length === 1) bufRef.current += e.key;
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [capturing]);
-
-  const save = async () => {
-    setError('');
-    try {
-      if (editing) await svc.updateBadge(editing.badge_id, form);
-      else await svc.registerBadge({ badge_id: form.badge_id, person_name: form.person_name, role: form.role });
-      setDialog(false);
-      load();
-    } catch (e: any) { setError(e?.response?.data?.error || 'Save failed'); }
-  };
-
   return (
     <Box>
-      {error && <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2 }}>{error}</Alert>}
-      <Box display="flex" justifyContent="flex-end" mb={2}>
-        <Button variant="contained" startIcon={<Add />} sx={{ bgcolor: MCS_ORANGE }}
-          onClick={() => { setEditing(null); setForm({ badge_id: '', person_name: '', role: 'operator' }); setDialog(true); }}>
-          Register Badge
-        </Button>
-      </Box>
+      <Alert severity="info" sx={{ mb: 2 }}>
+        Badges are managed in IMMS &rarr;{' '}
+        <Link href={immsTechniciansUrl()} target="_blank" rel="noopener noreferrer">Technicians</Link>
+      </Alert>
       <Paper>
         {loading ? <Box display="flex" justifyContent="center" p={3}><CircularProgress sx={{ color: MCS_ORANGE }} /></Box> : (
           <Table size="small">
             <TableHead>
               <TableRow sx={{ bgcolor: 'grey.100' }}>
-                {['Badge ID', 'Name', 'Role', 'Status', ''].map(h => <TableCell key={h}><strong>{h}</strong></TableCell>)}
+                {['Badge ID', 'Name', 'Role', 'Status'].map(h => <TableCell key={h}><strong>{h}</strong></TableCell>)}
               </TableRow>
             </TableHead>
             <TableBody>
               {badges.length === 0 ? (
-                <TableRow><TableCell colSpan={5} align="center" sx={{ py: 4, color: 'text.secondary' }}>No badges registered</TableCell></TableRow>
+                <TableRow><TableCell colSpan={4} align="center" sx={{ py: 4, color: 'text.secondary' }}>No badges registered</TableCell></TableRow>
               ) : badges.map(b => (
                 <TableRow key={b.badge_id} hover>
                   <TableCell><code>{b.badge_id}</code></TableCell>
                   <TableCell>{b.person_name}</TableCell>
                   <TableCell><Chip label={b.role} size="small" color={b.role === 'technician' ? 'primary' : 'default'} /></TableCell>
                   <TableCell><Chip label={b.active ? 'Active' : 'Inactive'} size="small" color={b.active ? 'success' : 'default'} /></TableCell>
-                  <TableCell>
-                    <Tooltip title="Edit">
-                      <IconButton size="small" onClick={() => { setEditing(b); setForm({ badge_id: b.badge_id, person_name: b.person_name, role: b.role }); setDialog(true); }}>
-                        <Edit fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         )}
       </Paper>
-
-      <Dialog open={dialog} onClose={() => setDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{editing ? 'Edit Badge' : 'Register Badge'}</DialogTitle>
-        <DialogContent>
-          <Box display="flex" flexDirection="column" gap={2} mt={1}>
-            <Box display="flex" gap={1}>
-              <TextField label="Badge ID *" value={form.badge_id} fullWidth disabled={!!editing}
-                onChange={e => setForm(f => ({ ...f, badge_id: e.target.value }))}
-                sx={{ input: { bgcolor: capturing ? '#fffde7' : undefined } }}
-                placeholder={capturing ? 'Scan badge now...' : 'Scan or type badge ID'} />
-              {!editing && (
-                <Button variant={capturing ? 'contained' : 'outlined'} color={capturing ? 'warning' : 'primary'}
-                  onClick={() => setCapturing(v => !v)} sx={{ whiteSpace: 'nowrap', minWidth: 110 }}>
-                  {capturing ? 'Scanning...' : 'Scan Badge'}
-                </Button>
-              )}
-            </Box>
-            <TextField label="Person Name *" value={form.person_name} fullWidth onChange={e => setForm(f => ({ ...f, person_name: e.target.value }))} />
-            <FormControl fullWidth>
-              <InputLabel>Role *</InputLabel>
-              <Select value={form.role} label="Role *" onChange={e => setForm(f => ({ ...f, role: e.target.value as 'operator' | 'technician' }))}>
-                <MenuItem value="operator">Operator</MenuItem>
-                <MenuItem value="technician">Technician</MenuItem>
-              </Select>
-            </FormControl>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialog(false)}>Cancel</Button>
-          <Button variant="contained" onClick={save} disabled={!form.badge_id || !form.person_name} sx={{ bgcolor: MCS_ORANGE }}>Save</Button>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 }
@@ -436,7 +361,10 @@ function BadgesTab() {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 const MaintenanceCalls: React.FC = () => {
+  const { user } = useAuth();
   const [tab, setTab] = useState(0);
+  // Badge numbers are credentials (one signs a tech in to IMMS), so only admins see them
+  const isAdmin = user?.role === 'admin';
 
   return (
     <Box p={3}>
@@ -447,11 +375,11 @@ const MaintenanceCalls: React.FC = () => {
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}>
         <Tab label="Call History" />
-        <Tab icon={<Badge fontSize="small" />} iconPosition="start" label="Badges" />
+        {isAdmin && <Tab icon={<Badge fontSize="small" />} iconPosition="start" label="Badges" />}
       </Tabs>
 
       {tab === 0 && <CallsTab />}
-      {tab === 1 && <BadgesTab />}
+      {tab === 1 && isAdmin && <BadgesTab />}
     </Box>
   );
 };

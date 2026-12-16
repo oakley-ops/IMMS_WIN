@@ -2,7 +2,6 @@ const { z } = require('zod');
 
 // All keys optional — PUT body is a partial update; omitted keys are unchanged.
 const updatePermissionsBody = z.object({
-  badges_add:       z.boolean().optional(),
   readers_manage:   z.boolean().optional(),
   calls_manage:     z.boolean().optional(),
   analytics_view:   z.boolean().optional(),

@@ -11,11 +11,13 @@ const repo = require('../repositories/maintenanceCallsRepo');
 const { handleBadgeSwipe, DomainError } = require('../services/badgeSwipeService');
 const { logCallParts } = require('../services/callPartsService');
 const { captureException } = require('../observability/sentry');
+const { stripBadgeNumbers } = require('../lib/stripBadgeNumbers');
 
 const log = (req) => req.log || logger;
 
+// Socket.io has no auth, and every event here carries call data: badge numbers stay behind.
 const emit = (event, payload) => {
-  if (global.io) global.io.emit(event, payload);
+  if (global.io) global.io.emit(event, stripBadgeNumbers(payload));
 };
 
 // Wraps an async handler so thrown errors flow into a single catch block.
@@ -30,6 +32,9 @@ const handler = (fn) => (req, res) => fn(req, res).catch((err) => {
   return errors.serverError(res);
 });
 
+// Call data in every response below goes out through stripBadgeNumbers: a badge
+// number is a credential, and the call rows carry the operator's and technician's.
+
 // ─── Badge Swipe — public, no auth (called from kiosk) ──────────────────────
 
 router.post(
@@ -39,7 +44,7 @@ router.post(
     const result = await handleBadgeSwipe(db, req.body);
     if (result.emit) emit(result.emit.event, result.emit.payload);
     const { emit: _e, ...body } = result;
-    return res.json(body);
+    return res.json(stripBadgeNumbers(body));
   })
 );
 
@@ -47,14 +52,14 @@ router.post(
 
 router.get(
   '/active',
-  handler(async (req, res) => res.json(await repo.listActiveCalls(db)))
+  handler(async (req, res) => res.json(stripBadgeNumbers(await repo.listActiveCalls(db))))
 );
 
 // ─── Board status — public (per-machine derived status for the TV board) ───
 
 router.get(
   '/board-status',
-  handler(async (req, res) => res.json(await repo.getBoardStatus(db)))
+  handler(async (req, res) => res.json(stripBadgeNumbers(await repo.getBoardStatus(db))))
 );
 
 // ─── Reader info — public (kiosk) ───────────────────────────────────────────
@@ -104,7 +109,7 @@ router.get(
   '/',
   auth,
   validate({ query: S.callListQuery }),
-  handler(async (req, res) => res.json(await repo.listCalls(db, req.query)))
+  handler(async (req, res) => res.json(stripBadgeNumbers(await repo.listCalls(db, req.query))))
 );
 
 // ─── Single call ────────────────────────────────────────────────────────────
@@ -116,7 +121,7 @@ router.get(
   handler(async (req, res) => {
     const call = await repo.findCallById(db, req.params.id);
     if (!call) return errors.notFound(res, 'Call not found');
-    return res.json(call);
+    return res.json(stripBadgeNumbers(call));
   })
 );
 
@@ -134,7 +139,7 @@ router.put(
     });
     if (!updated) return errors.notFound(res, 'Call not found or already resolved');
     emit('maintenance_call_resolved', updated);
-    return res.json(updated);
+    return res.json(stripBadgeNumbers(updated));
   })
 );
 
@@ -150,7 +155,7 @@ router.put(
     });
     if (!updated) return errors.notFound(res, 'Call not found or not in progress');
     emit('maintenance_call_updated', updated);
-    return res.json(updated);
+    return res.json(stripBadgeNumbers(updated));
   })
 );
 
@@ -163,7 +168,7 @@ router.put(
     const updated = await repo.resumeCallById(db, req.params.id);
     if (!updated) return errors.notFound(res, 'Call not found or not suspended');
     emit('maintenance_call_updated', updated);
-    return res.json(updated);
+    return res.json(stripBadgeNumbers(updated));
   })
 );
 
@@ -187,32 +192,11 @@ router.get(
 
 // ─── Badge admin ────────────────────────────────────────────────────────────
 
-router.get('/admin/badges', auth, handler(async (req, res) =>
-  res.json(await repo.listBadges(db))
-));
-
-router.post(
-  '/admin/badges',
-  auth,
-  requirePermission('badges_add'),
-  validate({ body: S.createBadgeBody }),
-  handler(async (req, res) => res.status(201).json(await repo.upsertBadge(db, req.body)))
-);
-
-router.put(
-  '/admin/badges/:badge_id',
-  auth,
-  (req, res, next) => {
-    if (req.user?.role !== 'admin') return errors.forbidden(res, 'Admin access required');
-    return next();
-  },
-  validate({ body: S.updateBadgeBody }),
-  handler(async (req, res) => {
-    const updated = await repo.updateBadge(db, req.params.badge_id, req.body);
-    if (!updated) return errors.notFound(res, 'Badge not found');
-    return res.json(updated);
-  })
-);
+// Admin only: a badge number is enough to sign in to IMMS as that tech.
+router.get('/admin/badges', auth, handler(async (req, res) => {
+  if (req.user?.role !== 'admin') return errors.forbidden(res, 'Admin access required');
+  return res.json(await repo.listBadges(db));
+}));
 
 // ─── Reader admin ───────────────────────────────────────────────────────────
 

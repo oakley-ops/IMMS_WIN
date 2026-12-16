@@ -11,8 +11,8 @@ side treats the columns it reads as a stable contract.
 
 | Owner | Tables |
 |---|---|
-| **IMMS** | `users`, `machines`, `technicians`, `parts`, `pm_sessions`, `transactions`, `purchase_orders` (and related), `login_attempts` |
-| **MCS**  | `maintenance_calls`, `badge_registrations`, `badge_readers`, `maintenance_call_parts`, `call_board_layouts`, `call_board_tiles` |
+| **IMMS** | `users`, `machines`, `technicians`, `parts`, `pm_sessions`, `transactions`, `purchase_orders` (and related), `login_attempts`, `badge_registrations` |
+| **MCS**  | `maintenance_calls`, `badge_readers`, `maintenance_call_parts`, `call_board_layouts`, `call_board_tiles` |
 
 **Rule:** if you need to add a column to a non-owned table, add it in the
 owning project's migrations and reference it (don't `ALTER` from the wrong
@@ -52,6 +52,22 @@ the contract:
 | `technician_id` | INTEGER PK | FK from `maintenance_calls` |
 | `name` (or first/last) | VARCHAR | Display |
 
+### `badge_registrations` (IMMS writes it; MCS only reads it)
+
+Badges are registered, edited and turned off in IMMS (Technicians page). MCS
+resolves swipes at machine stations against it and lists it read-only, to
+admins only. `maintenance_calls` keeps its foreign keys to `badge_id`, but MCS
+strips the badge numbers (`operator_badge_id`, `technician_badge_id`) from call
+data it sends: a badge number signs in to IMMS as that tech.
+
+| Column | Type | Used for |
+|---|---|---|
+| `badge_id` | VARCHAR PK | Swipe lookup; FK from `maintenance_calls` |
+| `person_name` | VARCHAR | Display |
+| `role` | VARCHAR | `operator` or `technician` swipe behaviour |
+| `technician_id` | INTEGER | Links a technician badge to `technicians` |
+| `active` | BOOLEAN | Swipes from inactive badges are rejected |
+
 ### `parts`
 
 | Column | Type | Used for |
@@ -71,11 +87,13 @@ POST /api/v1/parts/usage
 Body: { part_id, quantity, reason?, work_order_number? }
 ```
 
-(defined directly on the Express app in IMMS's `backend/index.js`, not
-under a router — it predates MCS and is also used elsewhere in IMMS).
-IMMS does the quantity check, decrement, and `transactions` insert
-transactionally and returns the created transaction row, or a 400 with
-`{ error, available, requested }` on insufficient stock.
+(handled in IMMS's `backend/src/routes/partMovements.js`; it predates MCS
+and is also used elsewhere in IMMS). A call with no `Authorization` header
+is still accepted (that is how MCS calls it). IMMS locks the part row, does
+the quantity check, decrement, and `transactions` insert in one database
+transaction and returns `{ success, message, transaction }` (the created
+transaction row), or a 400 with `{ error, available, requested }` on
+insufficient stock.
 
 MCS calls this once per logged part (`reason: 'Maintenance call
 resolution'`, `work_order_number: 'MC-<call_id>'`), with a 3s timeout.
@@ -133,6 +151,12 @@ Both sides sign and verify with the same `JWT_SECRET` env var.
 }
 ```
 
+Badge sessions (RFID badge login) add optional claims: `technician_id`,
+`technician_name`, `badge_id` and `auth: "badge"`. A badge token always
+carries `role: "tech"` for the shared account named by IMMS's
+`BADGE_LOGIN_USERNAME`, and lives for `BADGE_TOKEN_TTL` (default `12h`).
+MCS needs no code change: it passes the claims through.
+
 If you add a claim (e.g. `permissions`), update both sides simultaneously
 and bump this section. If you change the secret, rotate it on both apps in
 lockstep or all in-flight sessions break.
@@ -159,6 +183,7 @@ without coordinating:
 
 - Renaming or removing any column listed under "Columns MCS reads".
 - Changing the JWT payload field names or types.
+- Renaming a badge claim (`technician_id`, `technician_name`, `badge_id`, `auth`).
 - Rotating `JWT_SECRET` on only one app.
 - Changing IMMS's password hashing scheme **and** somehow re-introducing
   password reads on the MCS side (today MCS does not read `password_hash`,

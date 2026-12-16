@@ -81,7 +81,6 @@ export interface MaintenanceCall {
   machine_id: number;
   machine_name: string;
   machine_location: string;
-  operator_badge_id: string;
   operator_name: string;
   status: 'open' | 'in_progress' | 'suspended' | 'resolved';
   priority: 'normal' | 'critical';
@@ -277,12 +276,6 @@ const svc = {
 
   getBadges: () =>
     api.get<BadgeRegistration[]>('/admin/badges').then(r => r.data),
-
-  registerBadge: (body: { badge_id: string; person_name: string; role: 'operator' | 'technician'; technician_id?: number }) =>
-    api.post<BadgeRegistration>('/admin/badges', body).then(r => r.data),
-
-  updateBadge: (badge_id: string, body: object) =>
-    api.put<BadgeRegistration>(`/admin/badges/${badge_id}`, body).then(r => r.data),
 
   getReaders: () =>
     api.get<BadgeReader[]>('/admin/readers').then(r => r.data),

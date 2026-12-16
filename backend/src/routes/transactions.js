@@ -1,6 +1,13 @@
 ﻿const express = require('express');
 const router = express.Router();
 const { pool } = require('../../db');
+const { authenticateToken } = require('../../middleware/auth');
+const roleAuthorization = require('../middleware/roleMiddleware');
+const {
+  PERFORMED_BY_COLUMNS,
+  PERFORMED_BY_JOINS,
+  withPerformedBy,
+} = require('../services/transactions/performedBy');
 
 // Get all transactions
 router.get('/', async (req, res) => {
@@ -20,10 +27,12 @@ router.get('/', async (req, res) => {
         t.user_id,
         t.notes,
         t.reference_number,
-        p.unit_cost
+        p.unit_cost,
+        ${PERFORMED_BY_COLUMNS}
       FROM transactions t
       LEFT JOIN parts p ON t.part_id = p.part_id
       LEFT JOIN machines m ON t.machine_id = m.machine_id
+      ${PERFORMED_BY_JOINS}
       WHERE t.type IN ('usage', 'return', 'restock')
     `;
 
@@ -50,7 +59,7 @@ router.get('/', async (req, res) => {
     
     const result = await pool.query(query, params);
     console.log('Query returned', result.rows.length, 'transactions');
-    res.json(result.rows);
+    res.json(withPerformedBy(result.rows));
   } catch (err) {
     console.error('Error fetching transactions:', {
       message: err.message,
@@ -68,7 +77,7 @@ router.get('/', async (req, res) => {
 });
 
 // Create a new transaction
-router.post('/', async (req, res) => {
+router.post('/', authenticateToken, roleAuthorization(['admin']), async (req, res) => {
   const { part_id, machine_id, quantity, transaction_type: type } = req.body;
 
   try {

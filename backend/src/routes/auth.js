@@ -2,15 +2,25 @@ const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
-const { executeWithRetry } = require('../../db');
+const { executeWithRetry, pool } = require('../../db');
 const rateLimit = require('express-rate-limit');
 const { validateLogin, validatePasswordChange, sanitizeBody } = require('../middleware/validation');
+const {
+  BadgeAuthError,
+  BADGE_MESSAGES,
+  getBadgeConfig,
+  normalizeBadgeId,
+  resolveBadgeLogin,
+  signBadgeToken,
+  isBadgeClaims,
+  checkBadgeStillValid,
+} = require('../services/badgeAuth/badgeAuthService');
 
 // Rate limiting for login attempts
 const loginLimiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW) * 60 * 1000 || 15 * 60 * 1000, // 15 minutes by default
   max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 5, // 5 login attempts per window
-  message: 'Too many login attempts, please try again later',
+  message: { message: 'Too many login attempts, please try again later' },
   standardHeaders: true,
   legacyHeaders: false,
   trustProxy: true // Enable trust proxy
@@ -56,6 +66,11 @@ router.post('/login', sanitizeBody, loginLimiter, async (req, res) => {
         console.warn('Could not log login attempt:', logError.message);
       }
       return res.status(401).json({ message: 'Invalid credentials' });
+    }
+
+    // While badge login is on, tech accounts sign in with a badge, not a password
+    if (user.role === 'tech' && getBadgeConfig().enabled) {
+      return res.status(403).json({ message: BADGE_MESSAGES.badge_required, code: 'badge_required' });
     }
 
     // Generate JWT token - require JWT_SECRET to be set
@@ -108,6 +123,65 @@ router.post('/login', sanitizeBody, loginLimiter, async (req, res) => {
   }
 });
 
+// Badge swipes are legitimate bursts, so they get their own, looser limiter.
+// It counts per connection address, not req.ip: browsers call the API directly, and with
+// `trust proxy` on, req.ip comes from X-Forwarded-For, which a client can forge for a fresh count.
+const badgeLoginLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.socket.remoteAddress,
+  message: { message: 'Too many badge swipes — wait a minute and try again' }
+});
+
+// Public: lets the login page know whether to listen for badge swipes
+router.get('/badge-config', (req, res) => {
+  const { enabled, idleMinutes } = getBadgeConfig();
+  res.json({ enabled, idleMinutes });
+});
+
+// Badge login: refusals are 403 (never 401, which logs the client out)
+router.post('/badge-login', badgeLoginLimiter, async (req, res) => {
+  try {
+    const badgeId = normalizeBadgeId(req.body?.badge_id);
+    if (!badgeId) {
+      return res.status(400).json({ message: 'badge_id is required' });
+    }
+
+    if (!process.env.JWT_SECRET) {
+      console.error('JWT_SECRET environment variable is not set');
+      return res.status(500).json({ message: 'Server configuration error' });
+    }
+
+    const config = getBadgeConfig();
+    const identity = await resolveBadgeLogin(pool, badgeId, config);
+    const token = signBadgeToken(identity, {
+      secret: process.env.JWT_SECRET,
+      ttl: config.tokenTtl
+    });
+
+    res.json({ 
+      token,
+      user: {
+        id: identity.user.id,
+        username: identity.user.username,
+        role: 'tech',
+        technician_id: identity.technician.technician_id,
+        technician_name: identity.technician.name,
+        badge_id: identity.badge_id,
+        auth: 'badge'
+      }
+    });
+  } catch (error) {
+    if (error instanceof BadgeAuthError) {
+      return res.status(error.status).json({ message: error.message, code: error.code });
+    }
+    console.error('Badge login error:', error);
+    res.status(500).json({ message: 'Badge login failed' });
+  }
+});
+
 // Verify token route
 router.get('/verify', async (req, res) => {
   try {
@@ -121,7 +195,18 @@ router.get('/verify', async (req, res) => {
       return res.status(500).json({ message: 'Server configuration error' });
     }
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    
+    const isBadge = isBadgeClaims(decoded);
+
+    if (isBadge) {
+      const stillValid = await checkBadgeStillValid(pool, {
+        badge_id: decoded.badge_id,
+        technician_id: decoded.technician_id
+      });
+      if (!stillValid) {
+        return res.status(401).json({ message: BADGE_MESSAGES.badge_off });
+      }
+    }
+
     // Get user from database using executeWithRetry
     const userResult = await executeWithRetry(
       'SELECT user_id, username, role FROM users WHERE user_id = $1',
@@ -132,8 +217,32 @@ router.get('/verify', async (req, res) => {
       return res.status(401).json({ message: 'User not found' });
     }
 
-    res.json({ 
-      user: userResult.rows[0]
+    const row = userResult.rows[0];
+
+    if (isBadge) {
+      // A badge session must never pick up a non-tech role
+      if (row.role !== 'tech') {
+        return res.status(401).json({ message: BADGE_MESSAGES.misconfigured });
+      }
+      return res.json({
+        user: {
+          ...row,
+          id: row.user_id,
+          technician_id: decoded.technician_id,
+          technician_name: decoded.technician_name,
+          badge_id: decoded.badge_id,
+          auth: 'badge'
+        }
+      });
+    }
+
+    // A tech password session ends when badge login is turned on
+    if (row.role === 'tech' && getBadgeConfig().enabled) {
+      return res.status(401).json({ message: BADGE_MESSAGES.badge_required });
+    }
+
+    res.json({
+      user: row
     });
   } catch (error) {
     console.error('Token verification error:', error);

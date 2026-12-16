@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { pool } = require('../../db');
+const { isBadgeClaims, BADGE_MESSAGES } = require('../services/badgeAuth/badgeAuthService');
 
 const authMiddleware = async (req, res, next) => {
   try {
@@ -35,6 +36,11 @@ const authMiddleware = async (req, res, next) => {
       const { user_id, username, role } = result.rows[0];
       if (!role) {
         return res.status(403).json({ error: 'Account has no role assigned. Contact an administrator.' });
+      }
+
+      // A badge session must never pick up a non-tech role
+      if (isBadgeClaims(decoded) && role !== 'tech') {
+        return res.status(401).json({ error: BADGE_MESSAGES.misconfigured });
       }
 
       // Set user information in request object

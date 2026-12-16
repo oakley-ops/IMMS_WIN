@@ -14,6 +14,7 @@ import {
   IconButton,
   Alert,
   Snackbar,
+  MenuItem,
 } from '@mui/material';
 import {
   Search as SearchIcon,
@@ -23,8 +24,9 @@ import {
   CalendarToday as CalendarIcon,
 } from '@mui/icons-material';
 import ExcelJS from 'exceljs';
-import axios from 'axios';
+import axios from '../utils/axios';
 import DataTable, { ColumnDef } from '../components/DataTable';
+import { filterTransactions, technicianOptions } from './transactionsFilter';
 
 interface Transaction {
   transaction_id: number;
@@ -39,6 +41,8 @@ interface Transaction {
   notes: string;
   reference_number: string;
   unit_cost: number;
+  technician_id: number | null;
+  performed_by: string | null;
 }
 
 type TxRow = Transaction & { id: number };
@@ -80,6 +84,7 @@ const Transactions = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [technicianId, setTechnicianId] = useState<number | 'all'>('all');
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [exportLoading, setExportLoading] = useState(false);
 
@@ -113,34 +118,36 @@ const Transactions = () => {
       if (end) params.append('endDate', `${end}T23:59:59`);
 
       const url = `/api/v1/transactions?${params.toString()}`;
-      console.log('Fetching transactions from URL:', url);
-      console.log('Date params:', { start, end });
 
       const response = await axios.get<Transaction[]>(url);
-      console.log('Transactions response:', response.data.length, 'transactions');
+      if (!Array.isArray(response.data)) {
+        // A non-array payload means the request never reached the API (e.g. an
+        // SPA index.html fallback), so fail loudly instead of rendering it.
+        throw new Error('Unexpected response from the transactions API.');
+      }
       setTransactions(response.data);
       setFilteredTransactions(response.data);
     } catch (error: any) {
       console.error('Error fetching transactions:', error);
-      setError(error.response?.data?.details || error.response?.data?.error || 'An unexpected error occurred.');
+      setTransactions([]);
+      setFilteredTransactions([]);
+      setError(error.response?.data?.details || error.response?.data?.error || error.message || 'An unexpected error occurred.');
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // Effect for filtering transactions based on search term
+  // If a reload no longer contains the selected technician, fall back to All
   useEffect(() => {
-    if (!searchTerm) {
-      setFilteredTransactions(transactions);
-    } else {
-      const filtered = transactions.filter(transaction =>
-        transaction.part_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        transaction.manufacturer_part_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        transaction.machine_name?.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-      setFilteredTransactions(filtered);
+    if (technicianId !== 'all' && !transactions.some(t => t.technician_id === technicianId)) {
+      setTechnicianId('all');
     }
-  }, [transactions, searchTerm]);
+  }, [transactions, technicianId]);
+
+  // Effect for filtering transactions based on search term and technician
+  useEffect(() => {
+    setFilteredTransactions(filterTransactions(transactions, { searchTerm, technicianId }));
+  }, [transactions, searchTerm, technicianId]);
 
   useEffect(() => {
     fetchTransactions();
@@ -166,6 +173,7 @@ const Transactions = () => {
     setStartDate('');
     setEndDate('');
     setSearchTerm('');
+    setTechnicianId('all');
     // fetchTransactions() will be called automatically by the useEffect when dates are cleared
   };
 
@@ -196,38 +204,39 @@ const Transactions = () => {
         { width: 35 }, // Part Name
         { width: 25 }, // Mfg Part #
         { width: 25 }, // Machine
+        { width: 20 }, // By
         { width: 12 }, // Quantity
         { width: 15 }, // Unit Cost
       ];
 
       // Add title row
-      const titleRow = worksheet.addRow(['Parts Usage History Report', '', '', '', '', '']);
+      const titleRow = worksheet.addRow(['Parts Usage History Report', '', '', '', '', '', '']);
       titleRow.height = 25;
 
       // Style title row
-      worksheet.mergeCells('A1:F1');
+      worksheet.mergeCells('A1:G1');
       titleRow.getCell(1).font = { bold: true, size: 14 };
       titleRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
 
       // Add summary row
-      const summaryRow = worksheet.addRow(['Summary', '', `Total Items: ${totalItems}`, '', `Total Cost: $${totalCost.toFixed(2)}`, '']);
+      const summaryRow = worksheet.addRow(['Summary', '', `Total Items: ${totalItems}`, '', '', `Total Cost: $${totalCost.toFixed(2)}`, '']);
       summaryRow.height = 20;
 
       // Style summary row
       worksheet.mergeCells('A2:B2');
-      worksheet.mergeCells('E2:F2');
+      worksheet.mergeCells('F2:G2');
       summaryRow.getCell(1).font = { bold: true, size: 11 };
       summaryRow.getCell(4).font = { bold: true };
-      summaryRow.getCell(6).font = { bold: true };
+      summaryRow.getCell(7).font = { bold: true };
       summaryRow.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE6E6FA' } };
       summaryRow.getCell(3).alignment = { horizontal: 'center' };
-      summaryRow.getCell(5).alignment = { horizontal: 'center' };
+      summaryRow.getCell(6).alignment = { horizontal: 'center' };
 
       // Add empty row
       worksheet.addRow([]);
 
       // Add header row
-      const headerRow = worksheet.addRow(['Date', 'Part Name', 'Mfg Part #', 'Machine', 'Quantity', 'Unit Cost']);
+      const headerRow = worksheet.addRow(['Date', 'Part Name', 'Mfg Part #', 'Machine', 'By', 'Quantity', 'Unit Cost']);
       headerRow.height = 20;
       
       // Style header row
@@ -250,6 +259,7 @@ const Transactions = () => {
           transaction.part_name,
           transaction.manufacturer_part_number || 'N/A',
           transaction.machine_name || 'N/A',
+          transaction.performed_by ?? '—',
           transaction.quantity,
           Number(transaction.unit_cost) || 0
         ]);
@@ -269,12 +279,12 @@ const Transactions = () => {
           }
 
           // Format currency column
-          if (colNumber === 6) {
+          if (colNumber === 7) {
             cell.numFmt = '$#,##0.00';
           }
 
           // Center align quantity and cost
-          if (colNumber === 5 || colNumber === 6) {
+          if (colNumber === 6 || colNumber === 7) {
             cell.alignment = { horizontal: 'center' };
           }
         });
@@ -314,6 +324,7 @@ const Transactions = () => {
     { key: 'part_name', label: 'Part Name' },
     { key: 'manufacturer_part_number', label: 'Mfg Part #' },
     { key: 'machine_name', label: 'Machine' },
+    { key: 'performed_by', label: 'By', render: (row) => row.performed_by ?? '—' },
     {
       key: 'quantity',
       label: 'Quantity',
@@ -358,10 +369,10 @@ const Transactions = () => {
         {/* Search and Filters */}
         <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: '0.75rem', boxShadow: '0 4px 10px rgba(0, 0, 0, 0.1)' }}>
           <Grid container spacing={3} alignItems="end">
-            <Grid item xs={12} md={6}>
+            <Grid item xs={12} md={4}>
               <TextField
                 fullWidth
-                placeholder="Search transactions by part name, part number, or machine..."
+                placeholder="Search transactions by part name, part number, machine, or who..."
                 value={searchTerm}
                 onChange={handleSearch}
                 InputProps={{
@@ -391,6 +402,26 @@ const Transactions = () => {
               )}
             </Grid>
             
+            <Grid item xs={12} md={2}>
+              <TextField
+                select
+                fullWidth
+                label="Technician"
+                value={technicianId}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setTechnicianId(v === 'all' ? 'all' : Number(v));
+                }}
+              >
+                <MenuItem value="all">All</MenuItem>
+                {technicianOptions(transactions).map((opt) => (
+                  <MenuItem key={opt.technician_id} value={opt.technician_id}>
+                    {opt.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+
             <Grid item xs={6} md={2}>
               <TextField
                 label="Start Date"

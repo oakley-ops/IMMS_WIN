@@ -15,6 +15,7 @@ type PermissionSet = {
   CAN_MANAGE_USERS: boolean;
   CAN_MANAGE_PM_CHECKLISTS: boolean;
   CAN_VIEW_MACHINES: boolean;
+  CAN_EDIT_PART_QUANTITY: boolean;
   [key: string]: boolean;
 };
 
@@ -32,7 +33,8 @@ export const PERMISSIONS: Record<string, PermissionSet> = {
     CAN_VIEW_TRANSACTIONS: true,
     CAN_MANAGE_USERS: true,
     CAN_MANAGE_PM_CHECKLISTS: true,
-    CAN_VIEW_MACHINES: true
+    CAN_VIEW_MACHINES: true,
+    CAN_EDIT_PART_QUANTITY: true
   },
   TECH: {
     CAN_VIEW_ALL: false,
@@ -43,7 +45,8 @@ export const PERMISSIONS: Record<string, PermissionSet> = {
     CAN_VIEW_TRANSACTIONS: false,
     CAN_MANAGE_USERS: false,
     CAN_MANAGE_PM_CHECKLISTS: false,
-    CAN_VIEW_MACHINES: true
+    CAN_VIEW_MACHINES: true,
+    CAN_EDIT_PART_QUANTITY: false
   },
   PURCHASING: {
     CAN_VIEW_ALL: false,
@@ -54,7 +57,8 @@ export const PERMISSIONS: Record<string, PermissionSet> = {
     CAN_VIEW_TRANSACTIONS: true,
     CAN_MANAGE_USERS: false,
     CAN_MANAGE_PM_CHECKLISTS: false,
-    CAN_VIEW_MACHINES: false
+    CAN_VIEW_MACHINES: false,
+    CAN_EDIT_PART_QUANTITY: true
   }
 };
 
@@ -120,7 +124,8 @@ export const getPermissionsForRole = (role: string): PermissionSet => {
       CAN_VIEW_TRANSACTIONS: false,
       CAN_MANAGE_USERS: false,
       CAN_MANAGE_PM_CHECKLISTS: false,
-      CAN_VIEW_MACHINES: false
+      CAN_VIEW_MACHINES: false,
+      CAN_EDIT_PART_QUANTITY: false
     };
   }
   

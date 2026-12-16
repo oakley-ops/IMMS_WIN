@@ -72,6 +72,7 @@ const workOrdersRouter = require('./routes/workOrders');
 const searchRouter = require('./routes/search');
 
 // Routes
+app.use('/api/v1/parts', require('./routes/partMovements'));
 app.use('/api/v1/parts', partsRouter);
 app.use('/api/v1/users', usersRouter);
 app.use('/api/v1/test', testRouter);
@@ -81,6 +82,7 @@ app.use('/api/v1/suppliers', supplierRoutes);
 app.use('/api/v1/email', emailRoutes);  // Mount email routes with v1 prefix
 app.use('/api/v1/pm', pmRouter);  // Mount PM routes with v1 prefix
 app.use('/api/v1/technicians', techniciansRouter);  // Mount technicians routes with v1 prefix
+app.use('/api/v1/badges', require('./routes/badges'));
 app.use('/api/v1/analytics', analyticsRouter);  // Mount analytics routes
 app.use('/api/v1/milestones', milestonesRouter);  // Mount milestones routes
 app.use('/api/v1/tasks', tasksRouter);  // Mount tasks routes

@@ -51,21 +51,6 @@ const callListQuery = z.object({
   offset: z.coerce.number().int().min(0).optional(),
 });
 
-// ─── Admin: badges ──────────────────────────────────────────────────────────
-const createBadgeBody = z.object({
-  badge_id: nonEmptyString.max(64),
-  person_name: nonEmptyString.max(128),
-  role: z.enum(['operator', 'technician']),
-  technician_id: z.number().int().positive().optional().nullable(),
-});
-
-const updateBadgeBody = z.object({
-  person_name: z.string().max(128).optional(),
-  role: z.enum(['operator', 'technician']).optional(),
-  technician_id: z.number().int().positive().optional().nullable(),
-  active: z.boolean().optional(),
-});
-
 // ─── Admin: readers ─────────────────────────────────────────────────────────
 const createReaderBody = z.object({
   reader_key: nonEmptyString.max(64),
@@ -106,8 +91,6 @@ module.exports = {
   logPartsBody,
   partsSearchQuery,
   callListQuery,
-  createBadgeBody,
-  updateBadgeBody,
   createReaderBody,
   updateReaderBody,
   metricsQuery,

@@ -40,6 +40,10 @@ import {
 } from '@mui/icons-material';
 import axiosInstance from '../utils/axios';
 import { PRIMARY_ORANGE } from '../theme';
+import { badgeApi, badgeErrorMessage, BadgeRow } from '../services/badgeApi';
+import { useBadgeScanner } from '../hooks/useBadgeScanner';
+import BadgeScanDialog from './badges/BadgeScanDialog';
+import OperatorBadgesSection from './badges/OperatorBadgesSection';
 
 interface Technician {
   technician_id: number;
@@ -66,10 +70,29 @@ const TechnicianManagement: React.FC = () => {
     active: true
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [badges, setBadges] = useState<BadgeRow[]>([]);
+  const [newBadge, setNewBadge] = useState('');
+  const [badgeTarget, setBadgeTarget] = useState<Technician | null>(null);
 
   useEffect(() => {
     fetchTechnicians();
+    fetchBadges();
   }, []);
+
+  // A reader at this PC fills the Add dialog's badge field
+  useBadgeScanner({ onScan: setNewBadge, enabled: openDialog && !selectedTechnician });
+
+  const fetchBadges = async () => {
+    try {
+      setBadges(await badgeApi.list());
+    } catch (err) {
+      console.error('Error fetching badges:', err);
+      setError(badgeErrorMessage(err, 'Failed to load badges.'));
+    }
+  };
+
+  const badgeFor = (technicianId: number) =>
+    badges.find((b) => b.role === 'technician' && b.technician_id === technicianId);
 
   const fetchTechnicians = async () => {
     try {
@@ -97,6 +120,7 @@ const TechnicianManagement: React.FC = () => {
     } else {
       // Add mode
       setSelectedTechnician(null);
+      setNewBadge('');
       setFormData({
         name: '',
         active: true
@@ -109,6 +133,7 @@ const TechnicianManagement: React.FC = () => {
     setOpenDialog(false);
     setSelectedTechnician(null);
     setFormData({ name: '', active: true });
+    setNewBadge('');
     setError(null);
   };
 
@@ -122,18 +147,32 @@ const TechnicianManagement: React.FC = () => {
       setIsSubmitting(true);
       setError(null);
 
+      let badgeProblem: string | null = null;
       if (selectedTechnician) {
         // Update existing technician
         await axiosInstance.put(`/api/v1/technicians/${selectedTechnician.technician_id}`, formData);
         setSuccess('Technician updated successfully');
       } else {
         // Create new technician
-        await axiosInstance.post('/api/v1/technicians', formData);
+        const created = await axiosInstance.post('/api/v1/technicians', formData);
         setSuccess('Technician added successfully');
+        const badge = newBadge.trim();
+        if (badge) {
+          try {
+            await badgeApi.setTechnicianBadge(created.data.technician_id, badge);
+          } catch (badgeError) {
+            badgeProblem = badgeErrorMessage(badgeError, 'the badge could not be saved');
+          }
+        }
       }
 
       handleCloseDialog();
-      fetchTechnicians();
+      fetchTechnicians(); // clears the page error, so any badge message is set after it
+      fetchBadges();
+      if (badgeProblem) {
+        setSuccess(null);
+        setError(`Technician added, but: ${badgeProblem}`);
+      }
     } catch (error: any) {
       console.error('Error submitting technician:', error);
       const errorMessage = error.response?.data?.error || 'Failed to save technician';
@@ -310,6 +349,7 @@ const TechnicianManagement: React.FC = () => {
               <TableRow>
                 <TableCell><strong>Name</strong></TableCell>
                 <TableCell><strong>Status</strong></TableCell>
+                <TableCell><strong>Badge</strong></TableCell>
                 <TableCell><strong>Created</strong></TableCell>
                 <TableCell><strong>Last Updated</strong></TableCell>
                 <TableCell align="center"><strong>Actions</strong></TableCell>
@@ -318,7 +358,7 @@ const TechnicianManagement: React.FC = () => {
             <TableBody>
               {activeTechnicians.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} align="center" sx={{ py: 4 }}>
+                  <TableCell colSpan={6} align="center" sx={{ py: 4 }}>
                     <Typography color="textSecondary">
                       No active technicians found. Add your first technician!
                     </Typography>
@@ -340,6 +380,19 @@ const TechnicianManagement: React.FC = () => {
                         size="small"
                         icon={<CheckCircleIcon />}
                       />
+                    </TableCell>
+                    <TableCell>
+                      {badgeFor(technician.technician_id) ? (
+                        <Box display="flex" alignItems="center" gap={1}>
+                          <span style={{ fontFamily: 'monospace' }}>{badgeFor(technician.technician_id)!.badge_id}</span>
+                          <Button size="small" onClick={() => setBadgeTarget(technician)}>Update badge</Button>
+                        </Box>
+                      ) : (
+                        <Box display="flex" alignItems="center" gap={1}>
+                          <Typography variant="body2" color="textSecondary">No badge</Typography>
+                          <Button size="small" onClick={() => setBadgeTarget(technician)}>Scan badge</Button>
+                        </Box>
+                      )}
                     </TableCell>
                     <TableCell>
                       {new Date(technician.created_at).toLocaleDateString()}
@@ -374,6 +427,29 @@ const TechnicianManagement: React.FC = () => {
           </Table>
         </TableContainer>
       </Paper>
+
+      <OperatorBadgesSection badges={badges} technicians={technicians} onChanged={fetchBadges} />
+
+      {badgeTarget && (
+        <BadgeScanDialog
+          open
+          title={`${badgeFor(badgeTarget.technician_id) ? 'Update' : 'Scan'} badge — ${badgeTarget.name}`}
+          initialBadgeId={badgeFor(badgeTarget.technician_id)?.badge_id ?? null}
+          onSave={async (badgeId) => {
+            await badgeApi.setTechnicianBadge(badgeTarget.technician_id, badgeId);
+            await fetchBadges();
+          }}
+          onRemove={
+            badgeFor(badgeTarget.technician_id)
+              ? async () => {
+                  await badgeApi.removeTechnicianBadge(badgeTarget.technician_id);
+                  await fetchBadges();
+                }
+              : undefined
+          }
+          onClose={() => setBadgeTarget(null)}
+        />
+      )}
 
       {/* Inactive Technicians Table
       {inactiveTechnicians.length > 0 && (
@@ -455,6 +531,18 @@ const TechnicianManagement: React.FC = () => {
               sx={{ mb: 3 }}
             />
             
+            {!selectedTechnician && (
+              <TextField
+                label="Badge number (optional)"
+                fullWidth
+                value={newBadge}
+                onChange={(e) => setNewBadge(e.target.value)}
+                helperText="Swipe the badge to fill this in"
+                inputProps={{ style: { fontFamily: 'monospace' } }}
+                sx={{ mb: 3 }}
+              />
+            )}
+
             <FormControlLabel
               control={
                 <Switch

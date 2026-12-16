@@ -11,6 +11,12 @@ const PartImageService = require('../services/PartImageService');
 const searchIndexer = require('../services/search/searchIndexer');
 const { rankPartIds } = require('../services/search/searchService');
 const { currentTenantId } = require('../middleware/tenantScope');
+const {
+  PERFORMED_BY_COLUMNS,
+  PERFORMED_BY_JOINS,
+  withPerformedBy,
+} = require('../services/transactions/performedBy');
+const { addClient, removeClient, notifyInventoryChange } = require('../services/inventory/inventoryEvents');
 
 // Define role permissions
 const ROLES = {
@@ -22,7 +28,6 @@ const ROLES = {
 };
 
 const inventoryEvents = new EventEmitter();
-const clients = new Set();
 
 // Configure multer for file upload
 const storage = multer.diskStorage({
@@ -87,26 +92,12 @@ router.get('/events', authenticateToken, roleAuthorization(ROLES.ALL), (req, res
   res.flushHeaders();
 
   const client = res;
-  clients.add(client);
+  addClient(client);
 
   req.on('close', () => {
-    clients.delete(client);
+    removeClient(client);
   });
 });
-
-// Helper function to notify clients of inventory changes
-const notifyInventoryChange = () => {
-  const payload = { type: 'inventory_change', timestamp: new Date().toISOString() };
-  const data = JSON.stringify(payload);
-  // Notify SSE clients connected to /events
-  clients.forEach(client => {
-    client.write(`data: ${data}\n\n`);
-  });
-  // Notify Socket.io clients (e.g. the dashboard) so inventory alerts refresh in real time
-  if (global.io) {
-    global.io.emit('stock-update', payload);
-  }
-};
 
 // Get all parts with pagination and filtering - accessible to all authenticated users
 router.get('/', authenticateToken, roleAuthorization(ROLES.ALL), async (req, res) => {
@@ -617,7 +608,9 @@ router.put('/:id', authenticateToken, async (req, res) => {
       notes,
       status || 'active',
       effectiveVendorId,
-      id
+      id,
+      // Techs change stock only through Check Out and Return Parts; doing it in the UPDATE also stops a stale form undoing a checkout.
+      req.user?.role === 'tech'
     ];
     console.log('Update query values:', updateValues);
     
@@ -626,7 +619,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
         name = $1,
         description = $2,
         manufacturer_part_number = $3,
-        quantity = $4,
+        quantity = CASE WHEN $13 THEN quantity ELSE $4 END,
         minimum_quantity = $5,
         supplier = $6,
         unit_cost = $7,
@@ -767,7 +760,7 @@ router.post('/', async (req, res) => {
 });
 
 // Bulk import parts
-router.post('/bulk', async (req, res) => {
+router.post('/bulk', authenticateToken, roleAuthorization(ROLES.MODIFY_PARTS), async (req, res) => {
   let client = null;
   try {
     console.log('Starting bulk import...');
@@ -972,126 +965,6 @@ router.post('/bulk', async (req, res) => {
   }
 });
 
-// Record parts usage
-router.post('/usage', async (req, res) => {
-  const { part_id, machine_id, quantity, work_order_number } = req.body;
-
-  console.log('Recording parts usage - request body:', req.body);
-  console.log('Record values:', { part_id, machine_id, quantity, work_order_number });
-
-  if (!part_id || !quantity || quantity <= 0) {
-    console.error('Invalid request - missing required fields:', { part_id, machine_id, quantity });
-    return res.status(400).json({
-      error: 'Invalid request. Required fields: part_id, quantity (> 0)'
-    });
-  }
-
-  try {
-    await executeWithRetry('BEGIN');
-    console.log('Transaction started');
-
-    // Check if part exists and has enough quantity
-    const partResult = await executeWithRetry(
-      'SELECT quantity FROM parts WHERE part_id = $1',
-      [part_id]
-    );
-    console.log('Part quantity check result:', partResult.rows);
-
-    if (partResult.rows.length === 0) {
-      await executeWithRetry('ROLLBACK');
-      console.error('Part not found:', part_id);
-      return res.status(404).json({
-        error: 'Part not found'
-      });
-    }
-
-    const currentQuantity = partResult.rows[0].quantity;
-    console.log('Current quantity:', currentQuantity, 'Requested quantity:', quantity);
-    
-    if (currentQuantity < quantity) {
-      await executeWithRetry('ROLLBACK');
-      console.error('Not enough quantity available:', { available: currentQuantity, requested: quantity });
-      return res.status(400).json({
-        error: 'Not enough quantity available',
-        available: currentQuantity,
-        requested: quantity
-      });
-    }
-
-    // Update part quantity
-    await executeWithRetry(
-      'UPDATE parts SET quantity = quantity - $1, updated_at = CURRENT_TIMESTAMP WHERE part_id = $2',
-      [quantity, part_id]
-    );
-    console.log('Part quantity updated');
-
-    // Use transactions table instead of parts_usage
-    const transactionInsertQuery = `
-      INSERT INTO transactions (
-        part_id,
-        machine_id,
-        quantity,
-        type,
-        notes,
-        reference_number
-      ) VALUES ($1, $2, $3, $4, $5, $6)
-      RETURNING *
-    `;
-
-    const reason = req.body.reason || 'Part used'; // Use reason from request if available, otherwise default
-    const transactionParams = [
-      part_id,
-      machine_id, // Include machine_id from request
-      quantity,
-      'usage',  // Type of transaction
-      reason,   // Notes field
-      work_order_number // Reference number
-    ];
-
-    console.log('Executing transaction INSERT with params:', transactionParams);
-    console.log('SQL Query:', transactionInsertQuery);
-    
-    try {
-      const insertResult = await executeWithRetry(transactionInsertQuery, transactionParams);
-      console.log('Transaction record successful, result:', insertResult.rows[0]);
-    } catch (insertError) {
-      console.error('Error during transaction INSERT operation:', {
-        message: insertError.message,
-        code: insertError.code,
-        detail: insertError.detail,
-        hint: insertError.hint,
-        position: insertError.position
-      });
-      throw insertError;
-    }
-
-    await executeWithRetry('COMMIT');
-    console.log('Transaction committed');
-
-    // Notify all connected clients about the inventory change
-    notifyInventoryChange();
-
-    return res.status(200).json({
-      success: true,
-      message: 'Part usage recorded successfully'
-    });
-  } catch (error) {
-    await executeWithRetry('ROLLBACK');
-    console.error('Error recording part usage:', {
-      message: error.message,
-      code: error.code,
-      detail: error.detail,
-      stack: error.stack
-    });
-    
-    return res.status(500).json({
-      error: 'Failed to record part usage',
-      details: error.message,
-      code: error.code
-    });
-  }
-});
-
 // Restock parts
 router.post('/restock', authenticateToken, roleAuthorization(ROLES.RESTOCK_PARTS), async (req, res) => {
   const { part_id, quantity } = req.body;
@@ -1148,79 +1021,6 @@ router.post('/restock', authenticateToken, roleAuthorization(ROLES.RESTOCK_PARTS
   }
 });
 
-// Return parts to inventory
-router.post('/return', authenticateToken, roleAuthorization(ROLES.INVENTORY_MANAGEMENT), async (req, res) => {
-  const { part_id, quantity, reason, original_transaction_id, work_order_number } = req.body;
-
-  console.log('Returning parts to inventory:', { part_id, quantity, reason, original_transaction_id, work_order_number });
-
-  if (!part_id || !quantity || quantity <= 0) {
-    console.error('Invalid request:', { part_id, quantity });
-    return res.status(400).json({
-      error: 'Invalid request. Required fields: part_id, quantity (> 0)'
-    });
-  }
-
-  try {
-    await executeWithRetry('BEGIN');
-
-    // Check if part exists
-    const partResult = await executeWithRetry(
-      'SELECT part_id, name FROM parts WHERE part_id = $1',
-      [part_id]
-    );
-
-    if (partResult.rows.length === 0) {
-      await executeWithRetry('ROLLBACK');
-      console.error('Part not found:', part_id);
-      return res.status(404).json({
-        error: 'Part not found'
-      });
-    }
-
-    const part = partResult.rows[0];
-
-    // Update part quantity - add the returned quantity
-    await executeWithRetry(
-      'UPDATE parts SET quantity = quantity + $1, updated_at = CURRENT_TIMESTAMP WHERE part_id = $2',
-      [quantity, part_id]
-    );
-
-    // Create return transaction record
-    const returnNotes = reason || 'Part returned to inventory (unused)';
-    const transactionResult = await executeWithRetry(
-      `INSERT INTO transactions (
-        part_id,
-        quantity,
-        type,
-        notes,
-        reference_number
-      ) VALUES ($1, $2, $3, $4, $5)
-      RETURNING *`,
-      [part_id, quantity, 'return', returnNotes, work_order_number || original_transaction_id]
-    );
-
-    await executeWithRetry('COMMIT');
-    console.log('Parts returned to inventory successfully:', transactionResult.rows[0]);
-    
-    // Notify clients of inventory change
-    notifyInventoryChange();
-    
-    res.status(200).json({ 
-      success: true,
-      message: `Successfully returned ${quantity} units of ${part.name} to inventory`,
-      transaction: transactionResult.rows[0]
-    });
-  } catch (err) {
-    await executeWithRetry('ROLLBACK');
-    console.error('Error returning parts to inventory:', err);
-    res.status(500).json({
-      error: 'Failed to return parts to inventory',
-      details: err.message
-    });
-  }
-});
-
 // Get recent parts usage (last 24 hours)
 router.get('/usage/recent', async (req, res) => {
   try {
@@ -1264,10 +1064,12 @@ router.get('/usage/history', async (req, res) => {
         t.notes as reason,
         t.type as transaction_type,
         COALESCE(p.unit_cost, 0) as unit_cost,
-        m.name as machine_name
+        m.name as machine_name,
+        ${PERFORMED_BY_COLUMNS}
       FROM transactions t
       LEFT JOIN parts p ON t.part_id = p.part_id
       LEFT JOIN machines m ON t.machine_id = m.machine_id
+      ${PERFORMED_BY_JOINS}
       WHERE t.type IN ('usage', 'return', 'restock')
     `;
 
@@ -1290,7 +1092,7 @@ router.get('/usage/history', async (req, res) => {
     const result = await executeWithRetry(query, queryParams);
     console.log('Query result:', { rowCount: result.rowCount });
 
-    res.json(result.rows);
+    res.json(withPerformedBy(result.rows));
   } catch (err) {
     console.error('Error fetching parts usage history:', err);
     throw err;

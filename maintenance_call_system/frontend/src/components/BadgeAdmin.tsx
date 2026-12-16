@@ -4,18 +4,26 @@ import {
   Box, Typography, Tabs, Tab, Paper, Table, TableHead, TableRow,
   TableCell, TableBody, Button, Dialog, DialogTitle, DialogContent,
   DialogActions, TextField, MenuItem, Select, FormControl, InputLabel,
-  Chip, IconButton, Tooltip, CircularProgress, Alert,
+  Chip, IconButton, Tooltip, CircularProgress, Alert, Link,
 } from '@mui/material';
 import { Add, Edit, Badge, Router } from '@mui/icons-material';
 import svc from '../services/maintenanceCallService';
 import type { BadgeRegistration, BadgeReader } from '../services/maintenanceCallService';
+import { immsTechniciansUrl } from '../services/immsLinks';
+import { useAuth } from '../contexts/AuthContext';
 
 interface Machine { machine_id: number; name: string; }
+
+type View = 'badges' | 'readers';
 
 const MCS_BASE = process.env.NEXT_PUBLIC_MCS_URL || 'http://localhost:3003';
 
 export default function BadgeAdmin() {
-  const [tab, setTab] = useState(0);
+  const { user } = useAuth();
+  // Badge numbers are credentials (one signs a tech in to IMMS), so only admins see them
+  const isAdmin = user?.role === 'admin';
+  const [tab, setTab] = useState<View>('badges');
+  const view: View = isAdmin ? tab : 'readers';
   const [badges, setBadges] = useState<BadgeRegistration[]>([]);
   const [readers, setReaders] = useState<BadgeReader[]>([]);
   const [machines, setMachines] = useState<Machine[]>([]);
@@ -23,28 +31,16 @@ export default function BadgeAdmin() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Badge dialog
-  const [badgeDialog, setBadgeDialog] = useState(false);
-  const [editBadge, setEditBadge] = useState<BadgeRegistration | null>(null);
-  const [badgeForm, setBadgeForm] = useState({
-    badge_id: '', person_name: '', role: 'operator' as 'operator' | 'technician', technician_id: '',
-  });
-
   // Reader dialog
   const [readerDialog, setReaderDialog] = useState(false);
   const [editReader, setEditReader] = useState<BadgeReader | null>(null);
   const [readerForm, setReaderForm] = useState({ reader_key: '', machine_id: '', location_label: '' });
 
-  // HID badge capture
-  const [capturingBadge, setCapturingBadge] = useState(false);
-  const bufferRef = React.useRef('');
-  const lastKeyRef = React.useRef(0);
-
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
       const [b, r, m] = await Promise.all([
-        svc.getBadges(),
+        isAdmin ? svc.getBadges() : Promise.resolve<BadgeRegistration[]>([]),
         svc.getReaders(),
         svc.getMachines(),
       ]);
@@ -56,67 +52,9 @@ export default function BadgeAdmin() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
-
-  // HID keyboard capture for badge registration
-  useEffect(() => {
-    if (!capturingBadge) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      const now = Date.now();
-      if (now - lastKeyRef.current > 500) bufferRef.current = '';
-      lastKeyRef.current = now;
-      if (e.key === 'Enter') {
-        const badge = bufferRef.current.trim();
-        bufferRef.current = '';
-        if (badge.length > 3) {
-          setBadgeForm(f => ({ ...f, badge_id: badge }));
-          setCapturingBadge(false);
-        }
-        return;
-      }
-      if (e.key.length === 1) bufferRef.current += e.key;
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [capturingBadge]);
-
-  const openNewBadge = () => {
-    setEditBadge(null);
-    setBadgeForm({ badge_id: '', person_name: '', role: 'operator', technician_id: '' });
-    setBadgeDialog(true);
-  };
-
-  const openEditBadge = (b: BadgeRegistration) => {
-    setEditBadge(b);
-    setBadgeForm({ badge_id: b.badge_id, person_name: b.person_name, role: b.role, technician_id: b.technician_id?.toString() || '' });
-    setBadgeDialog(true);
-  };
-
-  const saveBadge = async () => {
-    setError('');
-    try {
-      const payload = {
-        badge_id: badgeForm.badge_id,
-        person_name: badgeForm.person_name,
-        role: badgeForm.role,
-        technician_id: badgeForm.technician_id ? parseInt(badgeForm.technician_id) : undefined,
-      };
-      if (editBadge) {
-        await svc.updateBadge(editBadge.badge_id, payload);
-      } else {
-        await svc.registerBadge(payload);
-      }
-      setSuccess('Badge saved');
-      setBadgeDialog(false);
-      fetchAll();
-    } catch (err: unknown) {
-      console.error('saveBadge error:', err);
-      const e = err as { response?: { data?: { error?: string } } };
-      setError(e?.response?.data?.error || 'Failed to save badge');
-    }
-  };
 
   const openNewReader = () => {
     setEditReader(null);
@@ -165,20 +103,21 @@ export default function BadgeAdmin() {
       {error && <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2 }}>{error}</Alert>}
       {success && <Alert severity="success" onClose={() => setSuccess('')} sx={{ mb: 2 }}>{success}</Alert>}
 
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
-        <Tab icon={<Badge />} iconPosition="start" label={`Badges (${badges.length})`} />
-        <Tab icon={<Router />} iconPosition="start" label={`Readers (${readers.length})`} />
+      <Tabs value={view} onChange={(_, v: View) => setTab(v)} sx={{ mb: 2 }}>
+        {isAdmin && <Tab value="badges" icon={<Badge />} iconPosition="start" label={`Badges (${badges.length})`} />}
+        <Tab value="readers" icon={<Router />} iconPosition="start" label={`Readers (${readers.length})`} />
       </Tabs>
 
       {loading ? (
         <Box display="flex" justifyContent="center" p={4}><CircularProgress /></Box>
-      ) : tab === 0 ? (
+      ) : view === 'badges' ? (
 
         /* ── Badges tab ── */
         <Box>
-          <Box display="flex" justifyContent="flex-end" mb={2}>
-            <Button variant="contained" startIcon={<Add />} onClick={openNewBadge}>Register Badge</Button>
-          </Box>
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Badges are managed in IMMS &rarr;{' '}
+            <Link href={immsTechniciansUrl()} target="_blank" rel="noopener noreferrer">Technicians</Link>
+          </Alert>
           <Paper>
             <Table size="small">
               <TableHead>
@@ -187,13 +126,12 @@ export default function BadgeAdmin() {
                   <TableCell><strong>Name</strong></TableCell>
                   <TableCell><strong>Role</strong></TableCell>
                   <TableCell><strong>Status</strong></TableCell>
-                  <TableCell><strong>Actions</strong></TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {badges.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} align="center" sx={{ py: 4, color: 'text.secondary' }}>
+                    <TableCell colSpan={4} align="center" sx={{ py: 4, color: 'text.secondary' }}>
                       No badges registered yet
                     </TableCell>
                   </TableRow>
@@ -206,11 +144,6 @@ export default function BadgeAdmin() {
                     </TableCell>
                     <TableCell>
                       <Chip label={b.active ? 'Active' : 'Inactive'} size="small" color={b.active ? 'success' : 'default'} />
-                    </TableCell>
-                    <TableCell>
-                      <Tooltip title="Edit">
-                        <IconButton size="small" onClick={() => openEditBadge(b)}><Edit fontSize="small" /></IconButton>
-                      </Tooltip>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -270,59 +203,6 @@ export default function BadgeAdmin() {
           </Paper>
         </Box>
       )}
-
-      {/* Badge dialog */}
-      <Dialog open={badgeDialog} onClose={() => setBadgeDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{editBadge ? 'Edit Badge' : 'Register New Badge'}</DialogTitle>
-        <DialogContent>
-          <Box display="flex" flexDirection="column" gap={2} mt={1}>
-            <Box display="flex" gap={1} alignItems="center">
-              <TextField
-                label="Badge ID *"
-                value={badgeForm.badge_id}
-                onChange={e => setBadgeForm(f => ({ ...f, badge_id: e.target.value }))}
-                fullWidth
-                disabled={!!editBadge}
-                placeholder={capturingBadge ? 'Scan badge now...' : 'Type or scan badge'}
-                sx={{ input: { bgcolor: capturingBadge ? '#fff9c4' : undefined } }}
-              />
-              {!editBadge && (
-                <Button
-                  variant={capturingBadge ? 'contained' : 'outlined'}
-                  color={capturingBadge ? 'warning' : 'primary'}
-                  onClick={() => setCapturingBadge(v => !v)}
-                  sx={{ whiteSpace: 'nowrap', minWidth: 110 }}
-                >
-                  {capturingBadge ? 'Scan Now...' : 'Scan Badge'}
-                </Button>
-              )}
-            </Box>
-            <TextField
-              label="Person Name *"
-              value={badgeForm.person_name}
-              onChange={e => setBadgeForm(f => ({ ...f, person_name: e.target.value }))}
-              fullWidth
-            />
-            <FormControl fullWidth>
-              <InputLabel>Role *</InputLabel>
-              <Select
-                value={badgeForm.role}
-                label="Role *"
-                onChange={e => setBadgeForm(f => ({ ...f, role: e.target.value as 'operator' | 'technician' }))}
-              >
-                <MenuItem value="operator">Operator</MenuItem>
-                <MenuItem value="technician">Technician</MenuItem>
-              </Select>
-            </FormControl>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setBadgeDialog(false)}>Cancel</Button>
-          <Button variant="contained" onClick={saveBadge} disabled={!badgeForm.badge_id || !badgeForm.person_name}>
-            Save
-          </Button>
-        </DialogActions>
-      </Dialog>
 
       {/* Reader dialog */}
       <Dialog open={readerDialog} onClose={() => setReaderDialog(false)} maxWidth="sm" fullWidth>

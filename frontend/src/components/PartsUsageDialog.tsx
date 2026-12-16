@@ -1,5 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from '../utils/axios';
+import { useAuth } from '../contexts/AuthContext';
+import { badgeApi, badgeErrorMessage } from '../services/badgeApi';
+import { useBadgeScanner } from '../hooks/useBadgeScanner';
 import {
   Dialog,
   DialogTitle,
@@ -68,6 +71,37 @@ const PartsUsageDialog: React.FC<PartsUsageDialogProps> = ({
   const [loading, setLoading] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchingMachines, setSearchingMachines] = useState(false);
+  const [swipe, setSwipe] = useState<{ token: string; technicianName: string } | null>(null);
+  const swipeSeq = useRef(0);
+
+  const { user, badgeConfig } = useAuth();
+  // The shared parts-station login must name who is checking out; a badge is used for this one checkout only.
+  const needsSwipe = badgeConfig.enabled && user?.role === 'tech' && user?.auth !== 'badge';
+  const waitingForSwipe = needsSwipe && !swipe;
+  const checkedOutBy = user?.auth === 'badge' ? user.technician_name : swipe?.technicianName;
+
+  // A swipe is never reused across dialog openings
+  useEffect(() => {
+    swipeSeq.current += 1;
+    setSwipe(null);
+  }, [open]);
+
+  const handleBadgeScan = async (badge: string) => {
+    const seq = ++swipeSeq.current;
+    try {
+      const result = await badgeApi.login(badge);
+      if (seq !== swipeSeq.current) return;
+      setSwipe({ token: result.token, technicianName: result.user.technician_name });
+      setError(null);
+    } catch (err) {
+      if (seq !== swipeSeq.current) return;
+      setSwipe(null);
+      setError(badgeErrorMessage(err, 'Badge login failed'));
+    }
+  };
+
+  // Stays on while open so a second tech's swipe is taken, not typed into a field
+  useBadgeScanner({ onScan: handleBadgeScan, enabled: open && needsSwipe });
 
   useEffect(() => {
     if (open) {
@@ -225,7 +259,7 @@ const PartsUsageDialog: React.FC<PartsUsageDialogProps> = ({
         quantity: quantity,
         reason: reason,
         work_order_number: null // Optional field
-      });
+      }, swipe ? { headers: { Authorization: `Bearer ${swipe.token}` } } : undefined);
 
       console.log('API response:', response.data);
 
@@ -266,6 +300,12 @@ const PartsUsageDialog: React.FC<PartsUsageDialogProps> = ({
       <DialogTitle>Record Part Usage</DialogTitle>
       <form onSubmit={handleSubmit}>
         <DialogContent sx={{ pt: 2 }}>
+          {waitingForSwipe && (
+            <Alert severity="info" sx={{ mb: 2 }}>Swipe your badge to check out</Alert>
+          )}
+          {checkedOutBy && (
+            <Typography variant="body2" sx={{ mb: 2 }}>Checked out by: {checkedOutBy}</Typography>
+          )}
           {/* Part Search */}
           <Box sx={{ mb: 3 }}>
             <TextField
@@ -275,7 +315,7 @@ const PartsUsageDialog: React.FC<PartsUsageDialogProps> = ({
               value={searchTerm}
               onChange={handleSearchChange}
               placeholder="Search by part number or name"
-              disabled={!!selectedPart}
+              disabled={!!selectedPart || waitingForSwipe}
               InputProps={{
                 endAdornment: searching ? <CircularProgress size={16} /> : undefined,
               }}
@@ -347,7 +387,7 @@ const PartsUsageDialog: React.FC<PartsUsageDialogProps> = ({
                   value={machineSearchTerm}
                   onChange={handleMachineSearchChange}
                   placeholder="Search for a machine"
-                  disabled={!!selectedMachine}
+                  disabled={!!selectedMachine || waitingForSwipe}
                   InputProps={{
                     endAdornment: searchingMachines ? <CircularProgress size={16} /> : undefined,
                   }}
@@ -408,6 +448,7 @@ const PartsUsageDialog: React.FC<PartsUsageDialogProps> = ({
                 value={quantity}
                 onChange={(e) => setQuantity(parseInt(e.target.value) || 0)}
                 inputProps={{ min: 1, max: selectedPart.quantity }}
+                disabled={waitingForSwipe}
                 sx={{ mb: 3 }}
               />
 
@@ -420,6 +461,7 @@ const PartsUsageDialog: React.FC<PartsUsageDialogProps> = ({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Explain why this part was used"
+                disabled={waitingForSwipe}
                 sx={{ mb: 2 }}
               />
             </>
@@ -437,6 +479,7 @@ const PartsUsageDialog: React.FC<PartsUsageDialogProps> = ({
             type="submit"
             disabled={
               loading ||
+              waitingForSwipe ||
               !selectedPart ||
               !selectedMachine ||
               quantity <= 0 ||

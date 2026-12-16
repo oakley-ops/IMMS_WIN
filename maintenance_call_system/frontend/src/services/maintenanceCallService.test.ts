@@ -8,6 +8,7 @@ const mockAxiosInstance = vi.hoisted(() => ({
   put: vi.fn(),
   interceptors: {
     request: { use: vi.fn() },
+    response: { use: vi.fn() },
   },
 }));
 
@@ -78,17 +79,6 @@ describe('maintenanceCallService', () => {
       expect(mockAxiosInstance.get).toHaveBeenCalledWith('/stats/metrics', {
         params: { from: '2026-01-01', to: '2026-01-31' },
       });
-    });
-  });
-
-  describe('registerBadge', () => {
-    it('POSTs the badge payload to /admin/badges', async () => {
-      mockAxiosInstance.post.mockResolvedValueOnce({
-        data: { badge_id: 'B1', person_name: 'Joe', role: 'operator' },
-      });
-      const body = { badge_id: 'B1', person_name: 'Joe', role: 'operator' as const };
-      await svc.registerBadge(body);
-      expect(mockAxiosInstance.post).toHaveBeenCalledWith('/admin/badges', body);
     });
   });
 
