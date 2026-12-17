@@ -11,12 +11,19 @@ const levels = {
   debug: 4,
 };
 
-// Define level based on environment
+// LOG_LEVEL wins when it names a known level. NODE_ENV is only the fallback, because prod
+// keeps NODE_ENV=development on purpose (db.js forces SSL when NODE_ENV=production), and
+// debug output there logs every pool checkout: tens of GB of log files.
 const level = () => {
+  const requested = (process.env.LOG_LEVEL || '').trim().toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(levels, requested)) return requested;
   const env = process.env.NODE_ENV || 'development';
-  const isDevelopment = env === 'development';
-  return isDevelopment ? 'debug' : 'info';
+  return env === 'development' ? 'debug' : 'info';
 };
+
+// Size cap for each file in logs/: rolls over to combined1.log, combined2.log, ...
+const LOG_FILE_MAX_BYTES = 20 * 1024 * 1024;
+const LOG_FILE_MAX_FILES = 5;
 
 // Define colors for each level
 const colors = {
@@ -62,11 +69,15 @@ const logger = createLogger({
       filename: 'logs/error.log',
       level: 'error',
       format: combine(timestamp(), json()),
+      maxsize: LOG_FILE_MAX_BYTES,
+      maxFiles: LOG_FILE_MAX_FILES,
     }),
     // Write all logs to combined.log
     new transports.File({
       filename: 'logs/combined.log',
       format: combine(timestamp(), json()),
+      maxsize: LOG_FILE_MAX_BYTES,
+      maxFiles: LOG_FILE_MAX_FILES,
     }),
   ],
 });

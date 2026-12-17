@@ -154,6 +154,13 @@ genuinely empty database.
 - **imms-api crash-loops with an SSL/connection error** → something set
   `NODE_ENV=production` for it; `backend/db.js` forces SSL then. Remove the
   override (see comment in ecosystem.prod.config.js).
+- **Log files growing to many GB** → prod's `backend\.env` must have
+  `LOG_LEVEL=info`. Prod keeps `NODE_ENV=development` (see above), and without
+  `LOG_LEVEL` the API logger falls back to debug, which logs every DB pool
+  checkout. Logs are capped in two places: the `pm2-logrotate` module
+  (10 MB per file, 30 kept; `node <pm2> conf pm2-logrotate`) for
+  `%USERPROFILE%\.pm2\logs`, and the logger itself for
+  `backend\logs\combined.log` / `error.log` (20 MB × 5 files).
 - **Half-styled page right after a deploy** → hard-refresh; builds swap in
   place during the deploy window.
 - **`pm2 resurrect` did nothing after reboot** → Task Scheduler job must run
