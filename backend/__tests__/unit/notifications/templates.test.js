@@ -40,6 +40,38 @@ test('alert emails escape HTML in part names', () => {
   expect(html).not.toContain('<5mm>');
 });
 
+// Same colors as the app's Low Stock / Out of Stock chips (frontend/src/theme).
+const WARNING = '#E65100';
+const RED = '#C62828';
+
+test('low-stock alert heading and status sentence use the warning color', () => {
+  const { html } = renderEmail(EVENTS.INVENTORY_LOW, { name: 'Embedding Belt', quantity: 1, minimum_quantity: 3 });
+  expect(html).toMatch(new RegExp(`<h2 style="[^"]*color:${WARNING}[^"]*">Low Stock Alert</h2>`));
+  expect(html).toMatch(new RegExp(`<p style="[^"]*color:${WARNING}[^"]*"><strong>Embedding Belt</strong> is low on stock`));
+  expect(html).not.toContain(RED);
+});
+
+test('out-of-stock alert heading and status sentence are red', () => {
+  const { html } = renderEmail(EVENTS.INVENTORY_OUT, { name: 'Pressure Spring', quantity: 0, minimum_quantity: 10 });
+  expect(html).toMatch(new RegExp(`<h2 style="[^"]*color:${RED}[^"]*">Out of Stock Alert</h2>`));
+  expect(html).toMatch(new RegExp(`<p style="[^"]*color:${RED}[^"]*"><strong>Pressure Spring</strong> is out of stock`));
+  expect(html).not.toContain(WARNING);
+});
+
+test('digest: Out of Stock heading is red, Low Stock heading is the warning color', () => {
+  const { html } = renderEmail(EVENTS.INVENTORY_DIGEST, {
+    outParts: [{ name: 'A', quantity: 0, minimum_quantity: 2 }],
+    lowParts: [{ name: 'B', quantity: 1, minimum_quantity: 2 }],
+  });
+  expect(html).toMatch(new RegExp(`<h3 style="[^"]*color:${RED}[^"]*">Out of Stock \\(1\\)</h3>`));
+  expect(html).toMatch(new RegExp(`<h3 style="[^"]*color:${WARNING}[^"]*">Low Stock \\(1\\)</h3>`));
+});
+
+test('purchase-order emails keep the default text color', () => {
+  const { html } = renderEmail(EVENTS.PO_APPROVED, { po_number: '014743' });
+  expect(html).not.toMatch(/color:/);
+});
+
 test('inventory.out sms is short and names the part', () => {
   const text = renderSms(EVENTS.INVENTORY_OUT, { name: 'Pressure Spring' });
   expect(text).toContain('Pressure Spring');
