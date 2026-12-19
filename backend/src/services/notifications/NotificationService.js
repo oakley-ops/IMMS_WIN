@@ -1,4 +1,4 @@
-const { CHANNEL_MATRIX, RECIPIENT_ROLES, EVENTS } = require('./config');
+const { CHANNEL_MATRIX, RECIPIENT_ROLES, EVENTS, STOCK_ALERT_EVENTS } = require('./config');
 const { renderEmail, renderSms } = require('./templates');
 const { resolvePartImage } = require('./partImage');
 
@@ -21,6 +21,15 @@ function emailAddress(raw) {
   return DELIVERABLE_EMAIL.test(email) ? email : null;
 }
 
+// Extra stock-alert addresses from STOCK_ALERT_RECIPIENTS, separated by commas, semicolons
+// or spaces. Read per call so an env change needs only a restart, never a code change.
+function stockAlertAddresses(env = process.env) {
+  return String(env.STOCK_ALERT_RECIPIENTS || '')
+    .split(/[\s,;]+/)
+    .map(emailAddress)
+    .filter(Boolean);
+}
+
 class NotificationService {
   constructor({ pool, channels, resolveImage = resolvePartImage }) {
     this.pool = pool;
@@ -35,7 +44,7 @@ class NotificationService {
     return image ? { ...payload, image } : payload;
   }
 
-  async resolveRecipients() {
+  async resolveRecipients(eventType) {
     // Email lives in auth.users; role + phone live in public.users (joined on user_id).
     const { rows } = await this.pool.query(
       `SELECT a.email, p.phone
@@ -44,7 +53,18 @@ class NotificationService {
        WHERE p.role = ANY($1) AND a.email IS NOT NULL`,
       [RECIPIENT_ROLES]
     );
-    return rows;
+    if (!STOCK_ALERT_EVENTS.has(eventType)) return rows;
+
+    // Stock alerts also go to the listed addresses: email only (no phone), once each.
+    const seen = new Set(rows.map((r) => emailAddress(r.email)).filter(Boolean).map((e) => e.toLowerCase()));
+    const extras = [];
+    for (const email of stockAlertAddresses()) {
+      const key = email.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      extras.push({ email, phone: null });
+    }
+    return [...rows, ...extras];
   }
 
   async log(eventType, channel, recipient, refId, status, error) {
@@ -64,7 +84,7 @@ class NotificationService {
     const channelNames = CHANNEL_MATRIX[eventType] || [];
     if (channelNames.length === 0) return;
 
-    const recipients = await this.resolveRecipients();
+    const recipients = await this.resolveRecipients(eventType);
     const refId = refIdFor(payload);
     const emailPayload = channelNames.includes('email') ? this.emailPayload(eventType, payload) : payload;
 
