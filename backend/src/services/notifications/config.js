@@ -23,4 +23,7 @@ const CHANNEL_MATRIX = {
 
 const RECIPIENT_ROLES = ['admin', 'purchasing'];
 
-module.exports = { EVENTS, CHANNEL_MATRIX, RECIPIENT_ROLES };
+// Events that also go to the addresses listed in STOCK_ALERT_RECIPIENTS (email only).
+const STOCK_ALERT_EVENTS = new Set([EVENTS.INVENTORY_LOW, EVENTS.INVENTORY_OUT, EVENTS.INVENTORY_DIGEST]);
+
+module.exports = { EVENTS, CHANNEL_MATRIX, RECIPIENT_ROLES, STOCK_ALERT_EVENTS };

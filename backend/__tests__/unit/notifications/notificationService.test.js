@@ -103,6 +103,64 @@ test('a channel failure is logged and does not throw', async () => {
   expect(logInserts[0].params).toContain('failed');
 });
 
+describe('STOCK_ALERT_RECIPIENTS (extra addresses for stock alerts only)', () => {
+  afterEach(() => { delete process.env.STOCK_ALERT_RECIPIENTS; });
+
+  const recipientsOf = (send) => send.mock.calls.map((c) => c[0].to);
+
+  test('low-stock email also goes to each listed address', async () => {
+    process.env.STOCK_ALERT_RECIPIENTS = 'stock@x.com, second@y.org';
+    const email = { name: 'email', send: jest.fn().mockResolvedValue({ ok: true }) };
+    const { service } = makeService({ email, sms: null });
+    await service.notify(EVENTS.INVENTORY_LOW, { part_id: 7, name: 'Spring', quantity: 1, minimum_quantity: 3 });
+    expect(recipientsOf(email.send)).toEqual(['admin@x.com', 'buyer@x.com', 'stock@x.com', 'second@y.org']);
+  });
+
+  test('out-of-stock: listed address gets the email but never an SMS', async () => {
+    process.env.STOCK_ALERT_RECIPIENTS = 'stock@x.com';
+    const email = { name: 'email', send: jest.fn().mockResolvedValue({ ok: true }) };
+    const sms = { name: 'sms', send: jest.fn().mockResolvedValue({ ok: true }) };
+    const { service } = makeService({ email, sms });
+    await service.notify(EVENTS.INVENTORY_OUT, { part_id: 7, name: 'Spring', quantity: 0, minimum_quantity: 3 });
+    expect(recipientsOf(email.send)).toContain('stock@x.com');
+    expect(recipientsOf(sms.send)).toEqual(['+15555550001']);
+  });
+
+  test('the stock digest goes to listed addresses too', async () => {
+    process.env.STOCK_ALERT_RECIPIENTS = 'stock@x.com';
+    const email = { name: 'email', send: jest.fn().mockResolvedValue({ ok: true }) };
+    const { service } = makeService({ email, sms: null });
+    await service.notify(EVENTS.INVENTORY_DIGEST, { lowParts: [], outParts: [] });
+    expect(recipientsOf(email.send)).toContain('stock@x.com');
+  });
+
+  test('purchase-order alerts do not go to listed addresses', async () => {
+    process.env.STOCK_ALERT_RECIPIENTS = 'stock@x.com';
+    const email = { name: 'email', send: jest.fn().mockResolvedValue({ ok: true }) };
+    const { service } = makeService({ email, sms: null });
+    for (const evt of [EVENTS.PO_SUBMITTED, EVENTS.PO_APPROVED, EVENTS.PO_RECEIVED, EVENTS.PO_ON_HOLD, EVENTS.PO_REJECTED]) {
+      await service.notify(evt, { po_id: 1, po_number: 'PO-1' });
+    }
+    expect(recipientsOf(email.send)).not.toContain('stock@x.com');
+  });
+
+  test('skips duplicates of user emails (any case), blanks and invalid entries; accepts ; and spaces', async () => {
+    process.env.STOCK_ALERT_RECIPIENTS = ' ADMIN@x.com ; stock@x.com;; not-an-email  stock@X.com ';
+    const email = { name: 'email', send: jest.fn().mockResolvedValue({ ok: true }) };
+    const { service } = makeService({ email, sms: null });
+    await service.notify(EVENTS.INVENTORY_LOW, { part_id: 7, name: 'Spring', quantity: 1, minimum_quantity: 3 });
+    expect(recipientsOf(email.send)).toEqual(['admin@x.com', 'buyer@x.com', 'stock@x.com']);
+  });
+
+  test('works when no user has the admin/purchasing role', async () => {
+    process.env.STOCK_ALERT_RECIPIENTS = 'stock@x.com';
+    const email = { name: 'email', send: jest.fn().mockResolvedValue({ ok: true }) };
+    const { service } = makeService({ email, sms: null }, []);
+    await service.notify(EVENTS.INVENTORY_LOW, { part_id: 7, name: 'Spring', quantity: 1, minimum_quantity: 3 });
+    expect(recipientsOf(email.send)).toEqual(['stock@x.com']);
+  });
+});
+
 test('NOTIFICATIONS_ENABLED=false short-circuits', async () => {
   process.env.NOTIFICATIONS_ENABLED = 'false';
   const email = { name: 'email', send: jest.fn() };
